@@ -44,6 +44,9 @@
   .phase b{color:var(--orange);font-weight:500}
   .legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px;font-size:11px;color:var(--muted)}
   .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+  .suggest{margin-top:10px;padding:8px 10px;background:var(--panel2);border-radius:8px;font-size:11px;line-height:1.65;color:var(--muted)}
+  .suggest b{color:var(--text);font-weight:500}
+  .suggest .warn{color:var(--red)}
   footer{margin-top:12px;color:var(--muted);font-size:11px}
   @media(max-width:1080px){.grid{grid-template-columns:1fr}}
 </style>
@@ -91,6 +94,8 @@
       <button id="reset">重置网络</button>
       <button id="view">梯度视图</button>
     </div>
+    <div class="suggest" id="suggest"></div>
+    <button id="applyPreset" style="display:none;margin-top:6px;width:100%">应用建议预设</button>
     <div class="stat">
       <div><span>训练步数</span><b id="sStep">0</b></div>
       <div><span>损失 Loss</span><b id="sLoss">—</b></div>
@@ -293,6 +298,66 @@ function fit(cv, c){
   return { w: w, h: h };
 }
 
+/* ---------- 演示预设（数据来自 _preset_test.js 的多种子实测，见该文件与 README） ---------- */
+var PRESETS = {
+  'xor|tanh':    { lr:0.5, arch:'8,8',   steps:1000, seeds:30, ok:30, mean:'99.7%', min:'97.0%',
+                   note:'XOR + tanh：默认配置即可稳定收敛。' },
+  'xor|relu':    { lr:0.5, arch:'8,8',   steps:1000, seeds:30, ok:30, mean:'99.7%', min:'97.0%',
+                   note:'XOR + ReLU：默认配置即可稳定收敛。' },
+  'xor|sigmoid': { lr:2.0, arch:'8,8',   steps:1000, seeds:30, ok:30, mean:'99.0%', min:'91.5%',
+                   note:'Sigmoid 的梯度量级较小：lr=0.5 实测仅 12/30 达到 90%，lr=1.0 为 29/30（最低 79.5%），lr=2.0 为 30/30。' },
+  'circle|tanh': { lr:0.5, arch:'8,8',   steps:1000, seeds:30, ok:30, mean:'100%',  min:'100%',
+                   note:'同心圆 + tanh：默认配置即可稳定收敛。' },
+  'circle|relu': { lr:0.5, arch:'8,8',   steps:1000, seeds:30, ok:30, mean:'100%',  min:'100%',
+                   note:'同心圆 + ReLU：默认配置即可稳定收敛。' },
+  'circle|sigmoid': { lr:2.0, arch:'8,8', steps:1000, seeds:30, ok:30, mean:'100%', min:'100%',
+                   note:'lr=1.0 实测同样 30/30（最低 99.5%）。' },
+  'spiral|tanh': { lr:0.5, arch:'12,12', steps:3000, seeds:30, ok:30, mean:'98.8%', min:'98.1%',
+                   note:'双螺旋需要更大容量：2-8-8-1 + 1000 步实测仅 8/30；2-12-12-1 + 3000 步实测 30/30。' },
+  'spiral|relu': { lr:0.5, arch:'12,12', steps:3000, seeds:30, ok:30, mean:'98.9%', min:'98.8%',
+                   note:'同上：2-8-8-1 + 1000 步实测 11/30。' },
+  'spiral|sigmoid': { warn:'双螺旋 + Sigmoid：30 个随机种子下，2-12-12-1（lr=1 与 lr=2，3000 步）与 2-16-16-1（lr=2，3000 步）均未达到 90%（平均 57.5% ~ 62.5%）。本组合目前没有可靠预设，不作收敛承诺，建议改用 tanh 或 ReLU。' }
+};
+
+function presetKey(){ return document.getElementById('ds').value + '|' + document.getElementById('act').value; }
+
+function renderSuggest(){
+  var p = PRESETS[presetKey()];
+  var el = document.getElementById('suggest'), btn = document.getElementById('applyPreset');
+  if(!p){ el.innerHTML = ''; btn.style.display = 'none'; return; }
+  if(p.warn){ el.innerHTML = '<span class="warn">⚠ ' + p.warn + '</span>'; btn.style.display = 'none'; return; }
+  var useLr = !S.userLr, useArch = !S.userArch;
+  var parts = [];
+  parts.push('学习率 ' + p.lr.toFixed(2) + (useLr ? '（已应用）' : '（你已手动调整）'));
+  parts.push('网络 2→' + p.arch.split(',').join('→') + '→1' + (useArch ? '（已应用）' : '（你已手动调整）'));
+  if(p.steps) parts.push('建议训练步数 ≥ ' + p.steps);
+  el.innerHTML = '<b>演示预设</b>（' + p.seeds + ' 个随机种子实测：成功率 ' + p.ok + '/' + p.seeds +
+                 '，平均 ' + p.mean + '，最低 ' + p.min + '）<br>' + parts.join('；') +
+                 (p.note ? '<br>' + p.note : '') +
+                 ((useLr && useArch) ? '' : '<br><span class="warn">当前参数与预设不同，上面的实测结果对应预设参数。</span>');
+  btn.style.display = (useLr && useArch) ? 'none' : '';
+}
+
+/* 切换数据集 / 激活函数：仅在用户没有手动改过时自动应用预设，否则只给建议 */
+function onDataOrActChange(){
+  var p = PRESETS[presetKey()];
+  if(p && !p.warn){
+    if(!S.userLr){ document.getElementById('lr').value = p.lr; document.getElementById('lrv').textContent = p.lr.toFixed(2); }
+    if(!S.userArch){ document.getElementById('arch').value = p.arch; }
+  }
+  build();
+}
+
+function applyPresetNow(){
+  var p = PRESETS[presetKey()];
+  if(!p || p.warn) return;
+  S.userLr = false; S.userArch = false;
+  document.getElementById('lr').value = p.lr;
+  document.getElementById('lrv').textContent = p.lr.toFixed(2);
+  document.getElementById('arch').value = p.arch;
+  build();
+}
+
 function build(){
   var sizes = [2].concat(document.getElementById('arch').value.split(',').map(Number), [1]);
   var act = document.getElementById('act').value;
@@ -301,7 +366,7 @@ function build(){
   S.data = makeDataset(kind, kind === 'spiral' ? 160 : 200);
   S.net = initNet(sizes, act);
   S.step = 0; S.lossHist = []; S.last = null; S.pick = null; S.animStart = -1e9;
-  updateStats(null); drawAll();
+  updateStats(null); renderSuggest(); drawAll();
 }
 
 function lrValue(){ return parseFloat(document.getElementById('lr').value); }
@@ -585,7 +650,11 @@ document.getElementById('speed').oninput = function(){
   syncAnimMode(false);
   if(S.playing){ clearInterval(S.timer); S.timer = setInterval(function(){ doStep(false); }, stepDelay()); }
 };
-document.getElementById('lr').oninput = function(){ document.getElementById('lrv').textContent = lrValue().toFixed(2); renderMath(); };
+document.getElementById('lr').oninput = function(){
+  S.userLr = true;
+  document.getElementById('lrv').textContent = lrValue().toFixed(2);
+  renderSuggest(); renderMath();
+};
 document.getElementById('step').onclick = function(){ if(S.playing) document.getElementById('play').onclick.call(document.getElementById('play')); doStep(true); };
 document.getElementById('reset').onclick = function(){ build(); };
 document.getElementById('view').onclick = function(){
@@ -595,7 +664,10 @@ document.getElementById('view').onclick = function(){
   updateViewTip();
   drawNet();
 };
-['ds','arch','act'].forEach(function(id){ document.getElementById(id).onchange = build; });
+document.getElementById('applyPreset').onclick = applyPresetNow;
+document.getElementById('ds').onchange  = onDataOrActChange;
+document.getElementById('act').onchange = onDataOrActChange;
+document.getElementById('arch').onchange = function(){ S.userArch = true; build(); };
 
 CV.net.addEventListener('mousemove', function(e){
   var r = CV.net.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
@@ -618,7 +690,9 @@ window.addEventListener('resize', drawAll);
 
 /* 测试钩子：供 Node + DOM 桩的回归测试读取真实状态（渲染层不依赖它） */
 window.__BP = { S: S, build: build, doStep: doStep, stepDelay: stepDelay, animT: animT,
-                edgeValue: edgeValue, syncAnimMode: syncAnimMode, PH: PH, ANIM_FREE_MS: ANIM_FREE_MS };
+                edgeValue: edgeValue, syncAnimMode: syncAnimMode, PH: PH, ANIM_FREE_MS: ANIM_FREE_MS,
+                PRESETS: PRESETS, renderSuggest: renderSuggest, applyPresetNow: applyPresetNow,
+                onDataOrActChange: onDataOrActChange };
 
 build();
 loop();
