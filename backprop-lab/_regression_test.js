@@ -31,7 +31,7 @@ const timers = [];
 global.document = { getElementById: (id) => els[id] || makeEl(id) };
 global.window = { devicePixelRatio: 2, addEventListener: (t,fn) => { (global.window._h=global.window._h||{})[t]=fn; } };
 global.performance = { now: () => clock };
-global.requestAnimationFrame = () => 1;
+global.requestAnimationFrame = (fn) => { global.__raf = fn; return 1; };
 global.setInterval = (fn,ms) => { timers.push({fn,ms}); return timers.length; };
 global.clearInterval = (id) => { if(id) timers[id-1]=null; };
 
@@ -187,6 +187,108 @@ console.log('\n===== C1：梯度视图的时间语义（梯度必须对应明确
   ok(S.last.prev.W[1][0][0] === snap, 'prev 是深拷贝快照，不随模型参数变化（非活引用）');
   S.net.W[1][0][0] = snap === 123.456 ? snap : S.net.W[1][0][0];
   BP.build();                                      // 复原干净状态
+}
+
+/* ---------- C2：动画相位覆盖测试（虚拟时钟，逻辑层） ---------- */
+/* 按相位中点做确定性采样：虚拟时钟可精确置位，避免固定采样网格跳过窄相位 */
+const PH_MID = { '①': 0.20, '②': 0.46, '③': 0.70, '④': 0.94 };
+function phaseAt(frac, base, span){
+  clock = base + frac * span;
+  global.__raf();                            // 触发 drawNet + renderPhase
+  const m = strip(els.phase.innerHTML).match(/[①②③④]/);
+  return m ? m[0] : '(无)';
+}
+function checkAllPhases(base, span, label){
+  const got = [];
+  for (const k of ['①','②','③','④']){
+    const seen = phaseAt(PH_MID[k], base, span);
+    got.push(seen);
+    ok(seen === k, `${label}：相位 ${k} 出现在 t≈${PH_MID[k]}（实际 ${seen}）`);
+  }
+  return got;
+}
+/* 连续播放场景：细粒度采样，确认训练推进与阶段覆盖同时成立 */
+function phasesSeen(ms, sliceMs, onStep){
+  const seen = new Set();
+  for (let el = 0; el < ms; el += sliceMs){
+    clock += sliceMs;
+    if (onStep) onStep(el);
+    global.__raf();
+    const m = strip(els.phase.innerHTML).match(/[①②③④]/);
+    if (m) seen.add(m[0]);
+  }
+  return seen;
+}
+function hasAll(s){ return ['①','②','③','④'].every(k => s.has(k)); }
+
+console.log('\n===== C2-1：单步（完整周期必须播完 ①②③④） =====');
+{
+  BP.build();
+  els.speed.value = '3'; els.speed.oninput();
+  els.step.onclick();                     // doStep(true)
+  ok(S.animFree === false, '单步使用逐步同步模式');
+  ok(S.animDur === 1400, '单步使用可读的完整周期时长 1400ms');
+  checkAllPhases(S.animStart, S.animDur, '单步');
+}
+
+console.log('\n===== C2-2：慢档连续播放（700ms 步间隔，逐步同步） =====');
+{
+  BP.build();
+  els.speed.value = '1'; els.speed.oninput();
+  ok(BP.stepDelay() === 700, '很慢档步间隔 700ms');
+  S.playing = true;
+  BP.doStep(false);                       // 先走一步，建立同步基准
+  ok(S.animFree === false && S.animDur === 700, '700ms 档使用逐步同步，周期与步间隔一致');
+  checkAllPhases(S.animStart, S.animDur, '很慢档');
+  S.playing = false;
+}
+
+console.log('\n===== C2-3：极快档（60ms 步间隔，自由节拍，不得静默跳过反向阶段） =====');
+{
+  BP.build();
+  els.speed.value = '5'; els.speed.oninput();
+  ok(BP.stepDelay() === 60, '极快档步间隔 60ms');
+  S.playing = true;
+  let acc = 0, steps = 0;
+  const seen = phasesSeen(1200, 10, () => {
+    acc += 10;
+    if (acc >= 60){ acc = 0; BP.doStep(false); steps++; }
+  });
+  ok(S.animFree === true, '极快档自动切换为自由节拍模式（动画与训练步解耦）');
+  ok(hasAll(seen), '连续训练 1200ms 内 ①②③④ 全部出现过 → ' + [...seen].join(''));
+  ok(steps >= 18, `极快档训练速度未被动画拖慢（1200ms 内完成 ${steps} 步，期望 ≈20 步）`);
+  checkAllPhases(S.animEpoch, BP.ANIM_FREE_MS, '极快档自由节拍');
+  ok(/独立于训练速度/.test(strip(els.phase.innerHTML)), '字幕标注了动画节拍与训练速度解耦');
+  S.playing = false;
+}
+
+console.log('\n===== C2-4：中/快档（240ms / 130ms）同样覆盖全部阶段 =====');
+{
+  for (const [sp, iv] of [['2', 420], ['3', 240], ['4', 130]]){
+    BP.build();
+    els.speed.value = sp; els.speed.oninput();
+    ok(BP.stepDelay() === iv, `速度档 ${sp} 的步间隔为 ${iv}ms`);
+    S.playing = true;
+    BP.doStep(false);
+    const mode = S.animFree ? '自由节拍' : '逐步同步';
+    checkAllPhases(S.animFree ? S.animEpoch : S.animStart,
+                   S.animFree ? BP.ANIM_FREE_MS : S.animDur,
+                   `速度档 ${sp}（${mode}）`);
+    S.playing = false;
+  }
+}
+
+console.log('\n===== C2-5：相位常量自洽与自由节拍循环性 =====');
+{
+  ok(BP.PH.fwdEnd < BP.PH.lossEnd && BP.PH.lossEnd < BP.PH.bwdEnd && BP.PH.bwdEnd < 1,
+     '相位常量单调递增且落在 [0,1)');
+  ok(BP.ANIM_FREE_MS > 0, '自由节拍周期为正');
+  BP.build(); els.speed.value = '5'; els.speed.oninput(); BP.doStep(false);
+  ok(S.animFree === true, '快速连续训练时进入自由节拍');
+  const t0 = BP.animT();
+  clock += BP.ANIM_FREE_MS / 2;
+  const t1 = BP.animT();
+  ok(Math.abs(((t0 + 0.5) % 1) - t1) < 1e-9, '自由节拍按固定周期循环（半周期后相位 +0.5）');
 }
 
 console.log('\n===== 汇总 =====');

@@ -272,8 +272,17 @@ var ctx = { net: CV.net.getContext('2d'), loss: CV.loss.getContext('2d'), bound:
 
 var S = {
   net: null, data: null, step: 0, lossHist: [], playing: false,
-  view: 'weight', animStart: -1e9, last: null, hover: null, pick: null, timer: null
+  view: 'weight', animStart: -1e9, last: null, hover: null, pick: null, timer: null,
+  /* 动画计时（修复 C2）：animFree=true 时动画以固定节拍循环，与训练步解耦 */
+  animFree: false, animEpoch: 0, animDur: 700,
+  /* 用户是否手动改过学习率 / 网络结构（决定演示预设能否自动应用） */
+  userLr: false, userArch: false
 };
+
+/* 一个完整动画周期的相位划分（t ∈ [0,1)）：前向 0~0.42 / 损失 0.42~0.50 / 反向 0.50~0.88 / 更新 0.88~1 */
+var PH = { fwdEnd: 0.40, lossEnd: 0.52, bwdEnd: 0.88 };
+var ANIM_FREE_MS = 1100;    /* 自由节拍的周期长度 */
+var ANIM_SYNC_MIN = 400;    /* 训练步间隔小于此值时，动画改为自由节拍，避免关键阶段被跳过 */
 
 function fit(cv, c){
   var dpr = window.devicePixelRatio || 1, w = cv.clientWidth;
@@ -298,11 +307,12 @@ function build(){
 function lrValue(){ return parseFloat(document.getElementById('lr').value); }
 function stepDelay(){ return [700, 420, 240, 130, 60][parseInt(document.getElementById('speed').value, 10) - 1]; }
 
-function doStep(){
+function doStep(single){
   var r = trainStep(S.net, S.data, lrValue());
   S.step++; S.last = r; S.lossHist.push(r.loss);
   if(S.lossHist.length > 4000) S.lossHist.shift();
-  S.animStart = performance.now();
+  syncAnimMode(!!single);
+  if(!S.animFree) S.animStart = performance.now();
   updateStats(r); drawAll();
 }
 
@@ -356,10 +366,24 @@ function edgeList(){
   return out;
 }
 
-/* 动画相位（0..1 为一个完整周期）。此处沿用 V1.0 的逐步同步计时，下一提交将改为自适应 */
-function animT(){
-  return (performance.now() - S.animStart) / Math.max(240, stepDelay());
+/* 动画相位（0..1 为一个完整周期）
+   两种模式：
+   - 逐步同步（训练步间隔 ≥ ANIM_SYNC_MIN，或单步）：一个训练步内完整播完 ①→④。
+   - 自由节拍（快速连续训练）：以 ANIM_FREE_MS 为周期独立循环，
+     与训练步解耦，保证反向阶段与对应字幕不会被静默跳过。 */
+function syncAnimMode(single){
+  var d = stepDelay();
+  if(single){ S.animFree = false; S.animDur = 1400; return; }
+  if(d >= ANIM_SYNC_MIN){ S.animFree = false; S.animDur = Math.min(d, 1400); }
+  else if(!S.animFree){ S.animFree = true; S.animEpoch = performance.now(); }
 }
+
+function animT(){
+  var now = performance.now();
+  if(S.animFree) return ((now - S.animEpoch) % ANIM_FREE_MS) / ANIM_FREE_MS;
+  return (now - S.animStart) / (S.animDur || 700);
+}
+function animModeText(){ return S.animFree ? '（动画节拍独立于训练速度，循环播放）' : '（动画与每个训练步同步）'; }
 
 /* 单条连线的展示值：明确区分「权重视图=更新后的实际权重」与「梯度视图=本步梯度（配套更新前快照）」 */
 function edgeValue(l, j, i){
@@ -390,19 +414,23 @@ function drawNet(){
     }
   }
 
-  /* 脉冲动画：前向蓝 → 反向橙 */
-  if(t >= 0 && t < 1.6){
-    var dirFwd = t < 0.75, prog = dirFwd ? t / 0.75 : (t - 0.78) / 0.75;
+  /* 脉冲动画：前向蓝（①）→ 反向橙（③），相位由 animT() 统一给出 */
+  var dir = null, prog = 0;
+  if(t >= 0 && t < PH.fwdEnd){ dir = 'fwd'; prog = t / PH.fwdEnd; }
+  else if(t >= PH.lossEnd && t < PH.bwdEnd){ dir = 'bwd'; prog = (t - PH.lossEnd) / (PH.bwdEnd - PH.lossEnd); }
+  if(dir){
     for(l = 1; l < L; l++){
       var seg = 1 / (L - 1);
-      var lp = dirFwd ? (prog - (l - 1) * seg) / seg : (1 - prog - (l - 1) * seg) / seg;
+      var order = dir === 'fwd' ? (l - 1) : (L - 1 - l);
+      var lp = (prog - order * seg) / seg;
       if(lp < 0 || lp > 1) continue;
       for(j = 0; j < S.net.sizes[l]; j++){
         for(i = 0; i < S.net.sizes[l-1]; i++){
           var a0 = nodePos[l-1][i], a1 = nodePos[l][j];
-          var px = a0.x + (a1.x - a0.x) * lp, py = a0.y + (a1.y - a0.y) * lp;
+          var from = dir === 'fwd' ? a0 : a1, to = dir === 'fwd' ? a1 : a0;
+          var px = from.x + (to.x - from.x) * lp, py = from.y + (to.y - from.y) * lp;
           var alpha = 0.85 * Math.sin(Math.PI * lp);
-          c.fillStyle = dirFwd ? 'rgba(133,183,235,' + alpha.toFixed(3) + ')' : 'rgba(239,159,39,' + alpha.toFixed(3) + ')';
+          c.fillStyle = dir === 'fwd' ? 'rgba(133,183,235,' + alpha.toFixed(3) + ')' : 'rgba(239,159,39,' + alpha.toFixed(3) + ')';
           c.beginPath(); c.arc(px, py, 3.1, 0, Math.PI * 2); c.fill();
         }
       }
@@ -532,13 +560,13 @@ function renderMath(){
 function renderPhase(){
   var el = document.getElementById('phase');
   if(!S.last){ el.innerHTML = '点击「播放」开始训练，或用「单步」逐帧观察一次完整的正向 + 反向传播。'; return; }
-  var t = (performance.now() - S.animStart) / Math.max(240, stepDelay());
+  var t = animT();
   var txt;
-  if(t < 0.75) txt = '<b>① 前向传播</b>　激活值从输入层流向输出层，蓝色脉冲代表 a = σ(W·a + b) 逐步算出。';
-  else if(t < 0.9) txt = '<b>② 计算损失</b>　p = ' + S.last.sample.p.toFixed(4) + '，与真实标签 ' + S.last.sample.y + ' 对比得到 L = ' + S.last.loss.toFixed(4) + '。';
-  else if(t < 1.65) txt = '<b>③ 反向传播</b>　橙色脉冲倒流：δ<sub>输出</sub> = p − y，逐层乘以 Wᵀ 和激活函数导数，算出每条边的 ∂L/∂w。';
+  if(t < PH.fwdEnd) txt = '<b>① 前向传播</b>　激活值从输入层流向输出层，蓝色脉冲代表 a = σ(W·a + b) 逐步算出。';
+  else if(t < PH.lossEnd) txt = '<b>② 计算损失</b>　p = ' + S.last.sample.p.toFixed(4) + '，与真实标签 ' + S.last.sample.y + ' 对比得到 L = ' + S.last.loss.toFixed(4) + '。';
+  else if(t < PH.bwdEnd) txt = '<b>③ 反向传播</b>　橙色脉冲倒流：δ<sub>输出</sub> = p − y，逐层乘以 Wᵀ 和激活函数导数，算出每条边的 ∂L/∂w。';
   else txt = '<b>④ 更新权重</b>　w ← w − η·∂L/∂w（η = ' + lrValue().toFixed(2) + '），梯度范数 ' + S.last.gnorm.toFixed(3) + '。';
-  el.innerHTML = txt;
+  el.innerHTML = txt + '<span style="color:var(--muted)"> ' + animModeText() + '</span>';
 }
 
 function drawAll(){ drawNet(); drawLoss(); drawBound(); }
@@ -549,14 +577,16 @@ document.getElementById('play').onclick = function(){
   var b = this;
   if(S.playing){ clearInterval(S.timer); S.playing = false; b.textContent = '播放'; b.classList.add('primary'); return; }
   S.playing = true; b.textContent = '暂停'; b.classList.remove('primary');
-  S.timer = setInterval(doStep, stepDelay());
+  syncAnimMode(false);
+  S.timer = setInterval(function(){ doStep(false); }, stepDelay());
 };
 document.getElementById('speed').oninput = function(){
   document.getElementById('spv').textContent = ['很慢','慢','中','快','极快'][this.value - 1];
-  if(S.playing){ clearInterval(S.timer); S.timer = setInterval(doStep, stepDelay()); }
+  syncAnimMode(false);
+  if(S.playing){ clearInterval(S.timer); S.timer = setInterval(function(){ doStep(false); }, stepDelay()); }
 };
 document.getElementById('lr').oninput = function(){ document.getElementById('lrv').textContent = lrValue().toFixed(2); renderMath(); };
-document.getElementById('step').onclick = function(){ if(S.playing) document.getElementById('play').onclick.call(document.getElementById('play')); doStep(); };
+document.getElementById('step').onclick = function(){ if(S.playing) document.getElementById('play').onclick.call(document.getElementById('play')); doStep(true); };
 document.getElementById('reset').onclick = function(){ build(); };
 document.getElementById('view').onclick = function(){
   S.view = S.view === 'weight' ? 'grad' : 'weight';
@@ -587,7 +617,8 @@ CV.net.addEventListener('click', function(){ S.pick = S.hover; renderMath(); dra
 window.addEventListener('resize', drawAll);
 
 /* 测试钩子：供 Node + DOM 桩的回归测试读取真实状态（渲染层不依赖它） */
-window.__BP = { S: S, build: build, doStep: doStep, stepDelay: stepDelay, animT: animT, edgeValue: edgeValue };
+window.__BP = { S: S, build: build, doStep: doStep, stepDelay: stepDelay, animT: animT,
+                edgeValue: edgeValue, syncAnimMode: syncAnimMode, PH: PH, ANIM_FREE_MS: ANIM_FREE_MS };
 
 build();
 loop();
