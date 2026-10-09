@@ -1229,6 +1229,12 @@ function teachExit(){
   if(TM.timer){ clearTimeout(TM.timer); TM.timer = null; }
   stopPlay();
   S.pick = null;
+  /* 教学模式为了讲课会临时改掉一些显示状态（第 3 幕切梯度视图、第 2/3 幕把速度调慢）。
+     退出时把它们恢复成自由实验模式的默认值，避免用户回到自由模式后困惑；
+     数据 / 网络 / 参数全部保留，方便接着研究刚才跑出来的结果（修复 R9）。 */
+  if(S.view !== 'weight') setView('weight');
+  if(String(document.getElementById('speed').value) !== '3') setSpeed(3);
+  syncLrLabel();
   document.getElementById('teachCard').classList.remove('on');
   document.getElementById('cardWrap').classList.remove('on');
   setModeBar();

@@ -241,6 +241,10 @@ console.log('\n===== T7：教学模式 ↔ 自由实验模式切换不破坏原�
   ok(TM.on === false && !els.teachCard.classList.contains('on'), '退出后教学卡片隐藏');
   ok(els.mFree.classList.contains('on') && !els.mTeach.classList.contains('on'), '模式按钮回到自由实验模式');
   ok(S.playing === false, '退出教学模式时停止训练');
+  /* R9：退出后不应把教学模式临时改过的显示状态留给自由模式 */
+  ok(S.view === 'weight', '退出后回到权重视图（自由模式的默认视图，不再是第 3 幕的梯度视图）');
+  ok(String(els.speed.value) === '3', `退出后速度回到「中」（实测 ${els.speed.value}，不再是第 3 幕的很慢）`);
+  ok(S.net && S.data, '退出后保留刚才的网络与数据，方便继续研究');
   /* 原有自由实验功能仍可用 */
   const before = S.step;
   BP.doStep(false);
