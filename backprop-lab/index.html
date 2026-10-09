@@ -289,10 +289,16 @@ var PH = { fwdEnd: 0.40, lossEnd: 0.52, bwdEnd: 0.88 };
 var ANIM_FREE_MS = 1100;    /* 自由节拍的周期长度 */
 var ANIM_SYNC_MIN = 400;    /* 训练步间隔小于此值时，动画改为自由节拍，避免关键阶段被跳过 */
 
+/* 只在尺寸/像素比真正变化时重建 canvas 位图。原实现每帧无条件重设 cv.width，
+   等于每帧重新分配一张位图并隐式清屏（修复 C3）。各 draw* 开头都已显式 clearRect，
+   因此跳过重建不会产生残影。 */
 function fit(cv, c){
   var dpr = window.devicePixelRatio || 1, w = cv.clientWidth;
   if(!cv.dataset.baseH) cv.dataset.baseH = cv.getAttribute('height');
   var h = parseInt(cv.dataset.baseH, 10);
+  if(!w) return { w: w, h: h };
+  if(cv.dataset.fitW === String(w) && cv.dataset.fitDpr === String(dpr)) return { w: w, h: h };
+  cv.dataset.fitW = String(w); cv.dataset.fitDpr = String(dpr);
   cv.width = w * dpr; cv.height = h * dpr; cv.style.height = h + 'px';
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   return { w: w, h: h };
@@ -438,15 +444,6 @@ function layout(){
   return d;
 }
 
-function edgeList(){
-  var out = [];
-  for(var l = 1; l < S.net.sizes.length; l++)
-    for(var j = 0; j < S.net.sizes[l]; j++)
-      for(var i = 0; i < S.net.sizes[l-1]; i++)
-        out.push({ l:l, j:j, i:i, w:S.net.W[l][j][i] });
-  return out;
-}
-
 /* 动画相位（0..1 为一个完整周期）
    两种模式：
    - 逐步同步（训练步间隔 ≥ ANIM_SYNC_MIN，或单步）：一个训练步内完整播完 ①→④。
@@ -543,7 +540,13 @@ function drawNet(){
 function drawLoss(){
   var d = fit(CV.loss, ctx.loss), c = ctx.loss, h = S.lossHist;
   c.clearRect(0, 0, d.w, d.h);
-  if(h.length < 2) return;
+  if(h.length < 2){
+    /* 空态占位：首屏不再是一块纯黑空盒子（真实浏览器验收提出的观感问题） */
+    c.fillStyle = '#8b90a0'; c.font = '11px -apple-system,"PingFang SC",sans-serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('等待训练——走 2 步后显示损失曲线', d.w / 2, d.h / 2);
+    return;
+  }
   var max = Math.max.apply(null, h.slice(-300)), min = Math.min.apply(null, h.slice(-300));
   if(max - min < 1e-6) max = min + 1e-6;
   var n = h.length, start = Math.max(0, n - 300);
@@ -640,14 +643,18 @@ function renderMath(){
 
 function renderPhase(){
   var el = document.getElementById('phase');
-  if(!S.last){ el.innerHTML = '点击「播放」开始训练，或用「单步」逐帧观察一次完整的正向 + 反向传播。'; return; }
-  var t = animT();
-  var txt;
-  if(t < PH.fwdEnd) txt = '<b>① 前向传播</b>　激活值从输入层流向输出层，蓝色脉冲代表 a = σ(W·a + b) 逐步算出。';
-  else if(t < PH.lossEnd) txt = '<b>② 计算损失</b>　p = ' + S.last.sample.p.toFixed(4) + '，与真实标签 ' + S.last.sample.y + ' 对比得到 L = ' + S.last.loss.toFixed(4) + '。';
-  else if(t < PH.bwdEnd) txt = '<b>③ 反向传播</b>　橙色脉冲倒流：δ<sub>输出</sub> = p − y，逐层乘以 Wᵀ 和激活函数导数，算出每条边的 ∂L/∂w。';
-  else txt = '<b>④ 更新权重</b>　w ← w − η·∂L/∂w（η = ' + lrValue().toFixed(2) + '），梯度范数 ' + S.last.gnorm.toFixed(3) + '。';
-  el.innerHTML = txt + '<span style="color:var(--muted)"> ' + animModeText() + '</span>';
+  var out;
+  if(!S.last){ out = '点击「播放」开始训练，或用「单步」逐帧观察一次完整的正向 + 反向传播。'; }
+  else{
+    var t = animT();
+    if(t < PH.fwdEnd) out = '<b>① 前向传播</b>　激活值从输入层流向输出层，蓝色脉冲代表 a = σ(W·a + b) 逐步算出。';
+    else if(t < PH.lossEnd) out = '<b>② 计算损失</b>　p = ' + S.last.sample.p.toFixed(4) + '，与真实标签 ' + S.last.sample.y + ' 对比得到 L = ' + S.last.loss.toFixed(4) + '。';
+    else if(t < PH.bwdEnd) out = '<b>③ 反向传播</b>　橙色脉冲倒流：δ<sub>输出</sub> = p − y，逐层乘以 Wᵀ 和激活函数导数，算出每条边的 ∂L/∂w。';
+    else out = '<b>④ 更新权重</b>　w ← w − η·∂L/∂w（η = ' + lrValue().toFixed(2) + '），梯度范数 ' + S.last.gnorm.toFixed(3) + '。';
+    out += '<span style="color:var(--muted)"> ' + animModeText() + '</span>';
+  }
+  /* 脏检查：同一训练步内文本不变时不重写 innerHTML（修复 C4 的每帧开销） */
+  if(el.dataset.last !== out){ el.dataset.last = out; el.innerHTML = out; }
 }
 
 function drawAll(){ drawNet(); drawLoss(); drawBound(); }
