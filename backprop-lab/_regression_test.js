@@ -1,0 +1,157 @@
+/* A1 / A2 回归测试
+   目标：校验「面板展示值」与「实际模型参数」的一致性，而不只是检查页面文本是否存在。
+   运行：node _regression_test.js
+   方式：读取 index.html，在 Node 中用最小 DOM 桩执行（非真实浏览器），
+        通过 window.__BP.S 读取真实训练状态，与 math 面板的渲染结果逐项比对。
+*/
+const fs = require('fs'), path = require('path');
+const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+const blocks = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+
+/* ---------- 最小 DOM 桩 ---------- */
+function ctxStub(){ return new Proxy({}, { get(t,k){ if(k in t) return t[k]; return () => undefined; }, set(t,k,v){ t[k]=v; return true; } }); }
+const values = { ds:'xor', arch:'8,8', act:'tanh', lr:'0.5', speed:'3' };
+const heights = { net:'430', loss:'150', bound:'230' };
+const els = {};
+function makeEl(id){
+  return { id, value: values[id], textContent:'', innerHTML:'', style:{}, dataset:{},
+    classList:{ _s:new Set(), add(c){this._s.add(c);}, remove(c){this._s.delete(c);},
+                 toggle(c,f){ f?this._s.add(c):this._s.delete(c); }, contains(c){return this._s.has(c);} },
+    _h:{}, clientWidth:620,
+    getAttribute(a){ return a==='height' ? heights[id] : null; },
+    getBoundingClientRect(){ return { left:0, top:0, width:620, height:+(heights[id]||100) }; },
+    getContext(){ return ctxStub(); },
+    addEventListener(t,fn){ (this._h[t]=this._h[t]||[]).push(fn); },
+    fire(t,ev){ (this._h[t]||[]).forEach(fn=>fn(ev||{})); } };
+}
+['net','loss','bound','ds','arch','act','lr','speed','play','step','reset','view',
+ 'sStep','sLoss','sAcc','sGrad','lrv','spv','viewTip','math','phase','suggest'].forEach(id => els[id]=makeEl(id));
+let clock = 1000;
+const timers = [];
+global.document = { getElementById: (id) => els[id] || makeEl(id) };
+global.window = { devicePixelRatio: 2, addEventListener: (t,fn) => { (global.window._h=global.window._h||{})[t]=fn; } };
+global.performance = { now: () => clock };
+global.requestAnimationFrame = () => 1;
+global.setInterval = (fn,ms) => { timers.push({fn,ms}); return timers.length; };
+global.clearInterval = (id) => { if(id) timers[id-1]=null; };
+
+new Function('module', blocks[0] + '\n' + blocks[1])(undefined);
+const BP = global.window.__BP;
+const S = BP.S;
+
+/* ---------- 断言 ---------- */
+let pass = 0, fail = 0;
+function ok(cond, name, extra){ if(cond){ pass++; console.log('  ✓ ' + name); } else { fail++; console.log('  ✗ ' + name + (extra ? '  → ' + extra : '')); } }
+const strip = (s) => s.replace(/<[^>]+>/g, '');
+function num(text, re, label){
+  const m = strip(text).match(re);
+  if(!m){ fail++; console.log('  ✗ 解析失败：' + label); return null; }
+  return parseFloat(m[1]);
+}
+
+console.log('===== A1：面板 w_after 必须等于实际模型参数（不得重复减 lr·g） =====');
+{
+  const edges = [];
+  for (let l = 1; l < S.net.sizes.length; l++)
+    for (let j = 0; j < S.net.sizes[l]; j++)
+      for (let i = 0; i < S.net.sizes[l-1]; i++) edges.push({l,j,i});
+
+  let maxPanelDev = 0, maxStateDev = 0, checked = 0;
+  for (let step = 0; step < 25; step++){
+    const e = edges[(step * 7) % edges.length];
+    S.pick = { l:e.l, j:e.j, i:e.i };
+    BP.doStep();                                  // 触发一次真实训练 + 面板渲染
+    const txt = els.math.innerHTML;
+    const wBeforeD = num(txt, /w前 = (-?\d+\.\d+)/, 'w前');
+    const wAfterD  = num(txt, /实际参数 = (-?\d+\.\d+)/, '实际参数');
+    const formulaD = num(txt, /w后 = (-?\d+\.\d+)/, 'w后(公式)');
+
+    const wBefore = S.last.prev.W[e.l][e.j][e.i];  // 全精度：本次更新前快照
+    const g       = S.last.gW[e.l][e.j][e.i];      // 全精度：本次更新用的梯度
+    const wActual = S.net.W[e.l][e.j][e.i];        // 全精度：模型里的真实参数
+    const lr      = parseFloat(els.lr.value);
+
+    const stateDev = Math.abs(wActual - (wBefore - lr * g));   // 状态层：应严格为 0
+    maxStateDev = Math.max(maxStateDev, stateDev);
+    if (wAfterD !== null) maxPanelDev = Math.max(maxPanelDev, Math.abs(wAfterD - wActual));
+    checked++;
+  }
+  ok(maxStateDev < 1e-12, `25 步 × 选中边：w_实际 === w_前 − η·g（最大偏差 ${maxStateDev.toExponential(2)}）`);
+  ok(maxPanelDev <= 5e-5, `面板展示的「实际参数」与真实参数一致（最大偏差 ${maxPanelDev.toExponential(2)}，仅来自 4 位小数舍入）`);
+  console.log('  已检查步数: ' + checked);
+
+  // 反向对照：确认修复前那种「重复减一次」的错误不会出现
+  const e = edges[3]; S.pick = { l:e.l, j:e.j, i:e.i }; BP.doStep();
+  const g = S.last.gW[e.l][e.j][e.i], lr = parseFloat(els.lr.value);
+  const wrong = S.net.W[e.l][e.j][e.i] - lr * g;   // 旧实现的错误值
+  const txt = strip(els.math.innerHTML);
+  const shown = parseFloat(txt.match(/实际参数 = (-?\d+\.\d+)/)[1]);
+  ok(Math.abs(shown - wrong) > 1e-4 || Math.abs(g) < 1e-4,
+     '面板未落入「重复减一次 lr·g」的旧错误（错误值 ' + wrong.toFixed(4) + ' vs 展示 ' + shown.toFixed(4) + '）');
+  ok(/✓ 与实际参数一致/.test(txt), '面板显示一致性校验标记');
+}
+
+console.log('\n===== A2：单样本梯度 与 全批量平均梯度 必须分开命名且数值各自正确 =====');
+{
+  const edges = [];
+  for (let l = 1; l < S.net.sizes.length; l++)
+    for (let j = 0; j < S.net.sizes[l]; j++)
+      for (let i = 0; i < S.net.sizes[l-1]; i++) edges.push({l,j,i});
+
+  let maxSingleDev = 0, maxAvgDev = 0, distinct = 0, same = 0;
+  for (let step = 0; step < 25; step++){
+    const e = edges[(step * 11) % edges.length];
+    S.pick = { l:e.l, j:e.j, i:e.i };
+    BP.doStep();
+    const txt = strip(els.math.innerHTML);
+    const gSingleD = num(txt, /∂L\/∂w\|样本0 = δ · a输入 = (-?\d+\.\d+)/, '单样本梯度');
+    const gAvgD    = num(txt, /g = \(1\/N\)·Σk δk·ak = (-?\d+\.\d+)/, '全批量平均梯度');
+
+    const s = S.last.sample;
+    const gSingle = s.delta[e.l][e.j] * s.a[e.l-1][e.i];   // 独立重算：单样本
+    const gAvg    = S.last.gW[e.l][e.j][e.i];              // 独立重算：全批量平均
+
+    if (gSingleD !== null) maxSingleDev = Math.max(maxSingleDev, Math.abs(gSingleD - gSingle));
+    if (gAvgD !== null)    maxAvgDev = Math.max(maxAvgDev, Math.abs(gAvgD - gAvg));
+    (Math.abs(gSingle - gAvg) > 1e-6) ? distinct++ : same++;
+  }
+  ok(maxSingleDev <= 5e-6, `面板「单样本梯度」= δ·a输入（最大偏差 ${maxSingleDev.toExponential(2)}）`);
+  ok(maxAvgDev <= 5e-6, `面板「全批量平均梯度」= (1/N)Σ δ·a（最大偏差 ${maxAvgDev.toExponential(2)}）`);
+  ok(distinct > 0, `两个口径在样本数 N=${S.last.N} 下确实不同（不同 ${distinct} 次 / 相同 ${same} 次），已分开命名`);
+  ok(/② 与 ③ 是两个不同口径，不可混用/.test(strip(els.math.innerHTML)), '面板明示两个口径不可混用');
+  ok(!/∂L\/∂w = δ · a输入 = /g.test(strip(els.math.innerHTML).replace(/∂L\/∂w\|样本0 = δ · a输入 = /g,'')),
+     '面板不再出现把平均梯度标注为 δ·a输入 的旧写法');
+}
+
+console.log('\n===== A1/A2：默认链路（未选中连线）同样满足口径与一致性 =====');
+{
+  S.pick = null;
+  BP.doStep();
+  const txt = strip(els.math.innerHTML);
+  ok(/单样本梯度/.test(txt) && /全批量平均梯度/.test(txt), '默认链路同时给出两种口径');
+  ok(/全批量 N = \d+ 的平均损失/.test(txt), '默认链路标注了全批量损失口径');
+  const dev = parseFloat((txt.match(/\|w后 − \(w前 − η·g\)\| = ([\d.e+-]+)/) || [0,'1'])[1]);
+  ok(dev < 1e-9, '默认链路的更新校验值 < 1e-9（实际 ' + dev + '）');
+}
+
+console.log('\n===== C1 前置：prev 快照语义（梯度与更新前参数严格配对） =====');
+{
+  const lr = parseFloat(els.lr.value);
+  const prevW = S.last.prev.W.map(w => w ? w.map(r => r.slice()) : null);
+  const curW  = S.net.W.map(w => w ? w.map(r => r.slice()) : null);
+  let bad = 0, n = 0;
+  for (let l = 1; l < S.net.sizes.length; l++)
+    for (let j = 0; j < S.net.sizes[l]; j++)
+      for (let i = 0; i < S.net.sizes[l-1]; i++){
+        n++;
+        if (Math.abs(curW[l][j][i] - (prevW[l][j][i] - lr * S.last.gW[l][j][i])) > 1e-12) bad++;
+      }
+  ok(bad === 0, `全部 ${n} 个权重满足 w_当前 = w_快照 − η·g（不一致 ${bad} 个）`);
+  ok(S.last.prev.W.length === S.net.sizes.length && S.last.prev.b.length === S.net.sizes.length,
+     'prev 快照覆盖全部层（含偏置）');
+}
+
+console.log('\n===== 汇总 =====');
+console.log('通过 ' + pass + ' 项，失败 ' + fail + ' 项');
+console.log('说明：本测试在 Node + 最小 DOM 桩下执行，校验的是状态与面板数值的一致性，不覆盖真实浏览器的像素渲染。');
+process.exit(fail === 0 ? 0 : 1);

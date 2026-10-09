@@ -213,6 +213,12 @@ function trainStep(net, data, lr){
     gW[l] = gw; gb[l] = new Array(net.sizes[l]).fill(0);
   }
   var loss = 0, correct = 0, first = null;
+  /* 更新前的参数快照：与本次梯度、本次更新严格对应，供显示层使用（修复 A1 / C1） */
+  var prev = { W: [], b: [] };
+  for(l = 0; l < L; l++){
+    prev.W[l] = net.W[l] ? net.W[l].map(function(r){ return r.slice(); }) : null;
+    prev.b[l] = net.b[l] ? net.b[l].slice() : null;
+  }
   for(k = 0; k < N; k++){
     var fwd = forward(net, data.X[k]);
     var p = fwd.a[L-1][0], y = data.Y[k];
@@ -252,7 +258,7 @@ function trainStep(net, data, lr){
       }
     }
   }
-  return { loss: loss / N, acc: correct / N, gW: gW, gb: gb, gnorm: Math.sqrt(gnorm), sample: first };
+  return { loss: loss / N, acc: correct / N, gW: gW, gb: gb, gnorm: Math.sqrt(gnorm), sample: first, prev: prev, N: N };
 }
 if(typeof module !== 'undefined' && module.exports){
   module.exports = { setSeed:setSeed, makeDataset:makeDataset, initNet:initNet, forward:forward, predict:predict, trainStep:trainStep, ACTS:ACTS };
@@ -453,34 +459,49 @@ function renderMath(){
   var s = S.last.sample;
   if(S.pick){
     var l = S.pick.l, j = S.pick.j, i = S.pick.i;
-    var w = S.net.W[l][j][i], g = S.last.gW[l][j][i], lr = lrValue();
+    /* w_before / g / w_after 三个量严格来自同一次更新（prev 快照 + 本次梯度 + 实际参数） */
+    var wBefore = S.last.prev.W[l][j][i];
+    var wAfter  = S.net.W[l][j][i];
+    var g       = S.last.gW[l][j][i];
+    var lr      = lrValue();
     var ain = s.a[l-1][i], z = s.z[l][j], a = s.a[l][j], dl = s.delta[l][j];
+    var gSingle = dl * ain;                 /* 单样本 #0 的梯度，仅用于演示链式法则 */
+    var formula = wBefore - lr * g;         /* 全批量口径的更新公式 */
+    var dev = Math.abs(wAfter - formula);
     el.innerHTML =
-      '<b>选中连线：第 ' + l + ' 层 · 神经元 ' + j + ' ← 输入 ' + i + '</b><br>' +
-      '<span class="k">前向</span>　a<sub>输入</sub> = ' + ain.toFixed(4) +
-      '　→　w·a = ' + (w * ain).toFixed(4) +
-      '　→　z = Σw·a + b = ' + z.toFixed(4) +
-      '　→　a = ' + S.net.actName + '(z) = ' + a.toFixed(4) + '<br>' +
-      '<span class="o">反向</span>　δ = ∂L/∂z = ' + dl.toFixed(4) +
-      '　→　∂L/∂w = δ · a<sub>输入</sub> = ' + g.toFixed(5) + '<br>' +
-      '<span class="g">更新</span>　w<sub>新</sub> = w − η · ∂L/∂w = ' + w.toFixed(4) +
-      ' − ' + lr.toFixed(2) + ' × ' + g.toFixed(5) + ' = <b>' + (w - lr * g).toFixed(4) + '</b>' +
-      (Math.abs(g) < 1e-4 ? '　<span class="r">梯度几乎为 0，这条边几乎不学了</span>' : '');
+      '<b>选中连线：第 ' + l + ' 层 · 神经元 ' + j + ' ← 输入 ' + i + '　（第 ' + S.step + ' 步）</b><br>' +
+      '<span class="k">① 前向</span>（样本 #0，更新前参数）　a<sub>输入</sub> = ' + ain.toFixed(4) +
+      '　→　z = ' + z.toFixed(4) + '　→　a = ' + S.net.actName + '(z) = ' + a.toFixed(4) + '<br>' +
+      '<span class="o">② 单样本梯度</span>（样本 #0，仅演示链式法则）　∂L/∂w|<sub>样本0</sub> = δ · a<sub>输入</sub> = <b>' + gSingle.toFixed(5) + '</b><br>' +
+      '<span class="g">③ 实际用于更新的梯度</span>（全批量 N = ' + S.last.N + ' 的平均）　g = (1/N)·Σ<sub>k</sub> δ<sub>k</sub>·a<sub>k</sub> = <b>' + g.toFixed(5) + '</b>' +
+      '　<span class="r">② 与 ③ 是两个不同口径，不可混用</span><br>' +
+      '<span class="g">④ 权重更新</span>（全批量口径）　w<sub>前</sub> = ' + wBefore.toFixed(4) +
+      '　−　η × g = ' + lr.toFixed(2) + ' × ' + g.toFixed(5) +
+      '　→　w<sub>后</sub> = <b>' + formula.toFixed(4) + '</b>' +
+      '　实际参数 = <b>' + wAfter.toFixed(4) + '</b>' +
+      '　偏差 = ' + dev.toExponential(1) +
+      (dev < 1e-9 ? '　<b style="color:var(--green)">✓ 与实际参数一致</b>' : '　<span class="r">⚠ 与实际参数不一致</span>') +
+      (Math.abs(g) < 1e-4 ? '<br><span class="r">提示：本步梯度接近 0，这条边几乎不更新</span>' : '');
     return;
   }
   var L = S.net.sizes.length;
+  var wB = S.last.prev.W[1][0][0], wA = S.net.W[1][0][0], gA = S.last.gW[1][0][0];
+  var gS = s.delta[1][0] * s.a[0][0];
   el.innerHTML =
-    '<b>样本 #0</b>　x = (' + s.x[0].toFixed(3) + ', ' + s.x[1].toFixed(3) + ')　真实标签 y = ' + s.y + '<br>' +
+    '<b>样本 #0</b>　x = (' + s.x[0].toFixed(3) + ', ' + s.x[1].toFixed(3) + ')　真实标签 y = ' + s.y + '　（第 ' + S.step + ' 步，未选中连线时显示默认链路）</b><br>' +
     '<span class="k">前向</span>　z₁ = W₁·x + b₁ = ' + s.z[1][0].toFixed(4) +
     '　→　a₁ = ' + S.net.actName + '(z₁) = ' + s.a[1][0].toFixed(4) + '<br>' +
     '<span class="k">前向</span>　输出 z = ' + s.z[L-1][0].toFixed(4) +
     '　→　p = sigmoid(z) = <b>' + s.p.toFixed(4) + '</b><br>' +
-    '<span class="r">损失</span>　L = −[y·log p + (1−y)·log(1−p)] = ' + S.last.loss.toFixed(4) + '<br>' +
+    '<span class="r">损失</span>　L = −[y·log p + (1−y)·log(1−p)] = ' + S.last.loss.toFixed(4) + '　（全批量 N = ' + S.last.N + ' 的平均损失）<br>' +
     '<span class="o">反向</span>　δ<sub>输出</sub> = p − y = ' + s.delta[L-1][0].toFixed(4) +
     '　→　δ₁ = (W₂ᵀ·δ<sub>输出</sub>) ⊙ ' + S.net.actName + '′(z₁) = ' + s.delta[1][0].toFixed(4) + '<br>' +
-    '<span class="g">更新</span>　∂L/∂W₁[0][0] = ' + S.last.gW[1][0][0].toFixed(5) +
-    '　η = ' + lrValue().toFixed(2) +
-    '　→　W₁[0][0] : <b>' + S.net.W[1][0][0].toFixed(4) + '</b>';
+    '<span class="o">单样本梯度</span>（样本 #0，仅演示链式法则）　∂L/∂W₁[0][0]|<sub>样本0</sub> = δ₁ · x₀ = <b>' + gS.toFixed(5) + '</b><br>' +
+    '<span class="g">全批量平均梯度</span>（实际用于更新）　g = <b>' + gA.toFixed(5) + '</b>' +
+    '　<span class="r">与上行的单样本梯度口径不同</span><br>' +
+    '<span class="g">权重更新</span>　η = ' + lrValue().toFixed(2) +
+    '　→　W₁[0][0]：' + wB.toFixed(4) + ' → <b>' + wA.toFixed(4) + '</b>' +
+    '　（校验 |w后 − (w前 − η·g)| = ' + Math.abs(wA - (wB - lrValue() * gA)).toExponential(1) + '）';
 }
 
 function renderPhase(){
@@ -539,6 +560,9 @@ CV.net.addEventListener('mousemove', function(e){
 });
 CV.net.addEventListener('click', function(){ S.pick = S.hover; renderMath(); drawNet(); });
 window.addEventListener('resize', drawAll);
+
+/* 测试钩子：供 Node + DOM 桩的回归测试读取真实状态（渲染层不依赖它） */
+window.__BP = { S: S, build: build, doStep: doStep, stepDelay: stepDelay };
 
 build();
 loop();
