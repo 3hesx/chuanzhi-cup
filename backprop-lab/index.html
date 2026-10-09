@@ -406,16 +406,20 @@ function updateStats(r){
 
 /* ---------- 网络图 ---------- */
 var nodePos = [];
+/* 节点纵向布局：底部预留 PAD_BOTTOM 给层标签（修复 D3——原布局最低节点 y=396、
+   半径最大 18，下缘 414，与画在 y=412 的层标签重叠）。 */
+var PAD_BOTTOM = 52;
 function layout(){
   var d = fit(CV.net, ctx.net), L = S.net.sizes.length;
   var padX = 60, padY = 34, gapX = (d.w - padX * 2) / Math.max(1, L - 1);
+  var spanH = d.h - padY - PAD_BOTTOM;
   nodePos = [];
   for(var l = 0; l < L; l++){
     var arr = [], n = S.net.sizes[l];
-    var gapY = (d.h - padY * 2) / Math.max(1, n - 1 || 1);
+    var gapY = spanH / Math.max(1, n - 1 || 1);
     for(var j = 0; j < n; j++){
-      var y = n === 1 ? d.h / 2 : padY + (n === 1 ? 0 : gapY * j);
-      arr.push({ x: padX + gapX * l, y: y });
+      var y = n === 1 ? padY + spanH / 2 : padY + gapY * j;
+      arr.push({ x: padX + gapX * l, y: y, maxR: n === 1 ? 18 : Math.max(9, Math.min(18, gapY / 2 - 0.5)) });
     }
     nodePos.push(arr);
   }
@@ -508,7 +512,7 @@ function drawNet(){
     for(j = 0; j < S.net.sizes[l]; j++){
       var p = nodePos[l][j], av = S.last ? S.last.sample.a[l][j] : 0;
       var norm = act === 'sigmoid' || l === L - 1 ? Math.min(1, Math.max(0, av)) : Math.max(-1, Math.min(1, av));
-      var r = 13 + Math.abs(norm) * 5;
+      var r = Math.min(13 + Math.abs(norm) * 5, p.maxR);
       c.beginPath(); c.arc(p.x, p.y, r, 0, Math.PI * 2);
       c.fillStyle = norm >= 0 ? 'rgba(55,138,221,' + (0.22 + Math.abs(norm) * 0.7).toFixed(3) + ')'
                               : 'rgba(226,75,74,' + (0.22 + Math.abs(norm) * 0.7).toFixed(3) + ')';
