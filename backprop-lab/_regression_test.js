@@ -151,6 +151,44 @@ console.log('\n===== C1 前置：prev 快照语义（梯度与更新前参数严
      'prev 快照覆盖全部层（含偏置）');
 }
 
+console.log('\n===== C1：梯度视图的时间语义（梯度必须对应明确的训练时刻与配套快照） =====');
+{
+  els.view.onclick.call(els.view);                 // 切到梯度视图
+  ok(S.view === 'grad', '已切换到梯度视图');
+  const tip1 = els.viewTip.textContent;
+  ok(/第 \d+ 步/.test(tip1) && /更新前/.test(tip1), '梯度视图标注了步数与「更新前」语义 → ' + tip1);
+  ok(/∂L\/∂w/.test(tip1), '梯度视图标注了所显示的量是 ∂L/∂w');
+
+  const ev = BP.edgeValue(2, 0, 0);
+  ok(ev.mode === 'grad', 'edgeValue 在梯度视图下返回 grad 模式');
+  ok(Math.abs(ev.v - S.last.gW[2][0][0]) < 1e-15, '绘制值 v 取自本步梯度 gW');
+  ok(Math.abs(ev.w - S.last.prev.W[2][0][0]) < 1e-15,
+     '梯度视图配套的权重取自「更新前」快照（而非更新后的当前权重）');
+  ok(Math.abs(ev.w - S.net.W[2][0][0]) > 1e-12 || Math.abs(S.last.gW[2][0][0]) < 1e-12,
+     '配套的更新前权重与当前权重确实不同（证明未混用两个时刻）');
+
+  els.view.onclick.call(els.view);                 // 切回权重视图
+  const tip2 = els.viewTip.textContent;
+  ok(/更新后/.test(tip2), '权重视图标注了「更新后」语义 → ' + tip2);
+  const ev2 = BP.edgeValue(2, 0, 0);
+  ok(ev2.mode === 'weight' && Math.abs(ev2.v - S.net.W[2][0][0]) < 1e-15, '权重视图取当前实际权重');
+
+  // 未训练时不得静默声称梯度视图
+  BP.build();
+  els.view.onclick.call(els.view);
+  const tip3 = els.viewTip.textContent;
+  ok(S.last === null && /暂无梯度/.test(tip3), '未训练时明确说明暂无梯度，不静默回退 → ' + tip3);
+  els.view.onclick.call(els.view);
+
+  // prev 必须是深拷贝快照，而不是活引用
+  BP.doStep();
+  const snap = S.last.prev.W[1][0][0];
+  S.net.W[1][0][0] = 123.456;                      // 人为改动模型参数
+  ok(S.last.prev.W[1][0][0] === snap, 'prev 是深拷贝快照，不随模型参数变化（非活引用）');
+  S.net.W[1][0][0] = snap === 123.456 ? snap : S.net.W[1][0][0];
+  BP.build();                                      // 复原干净状态
+}
+
 console.log('\n===== 汇总 =====');
 console.log('通过 ' + pass + ' 项，失败 ' + fail + ' 项');
 console.log('说明：本测试在 Node + 最小 DOM 桩下执行，校验的是状态与面板数值的一致性，不覆盖真实浏览器的像素渲染。');

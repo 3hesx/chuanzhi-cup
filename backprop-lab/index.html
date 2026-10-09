@@ -306,11 +306,26 @@ function doStep(){
   updateStats(r); drawAll();
 }
 
+/* 视图语义标注：明确「梯度属于哪一步」以及「权重是更新前还是更新后」（修复 C1 / D1） */
+function updateViewTip(){
+  var el = document.getElementById('viewTip');
+  if(S.view === 'grad'){
+    el.textContent = S.last
+      ? '当前：梯度视图 —— 第 ' + S.step + ' 步的 ∂L/∂w（对应该步【更新前】的权重与激活值快照）'
+      : '当前：梯度视图 —— 尚未训练，暂无梯度，暂按权重绘制';
+  } else {
+    el.textContent = S.last
+      ? '当前：权重视图 —— 第 ' + S.step + ' 步【更新后】的实际权重'
+      : '当前：权重视图';
+  }
+}
+
 function updateStats(r){
   document.getElementById('sStep').textContent = S.step;
   document.getElementById('sLoss').textContent = r ? r.loss.toFixed(4) : '—';
   document.getElementById('sAcc').textContent = r ? (r.acc * 100).toFixed(1) + '%' : '—';
   document.getElementById('sGrad').textContent = r ? r.gnorm.toFixed(3) : '—';
+  updateViewTip();
   renderMath(); renderPhase();
 }
 
@@ -341,22 +356,32 @@ function edgeList(){
   return out;
 }
 
+/* 动画相位（0..1 为一个完整周期）。此处沿用 V1.0 的逐步同步计时，下一提交将改为自适应 */
+function animT(){
+  return (performance.now() - S.animStart) / Math.max(240, stepDelay());
+}
+
+/* 单条连线的展示值：明确区分「权重视图=更新后的实际权重」与「梯度视图=本步梯度（配套更新前快照）」 */
+function edgeValue(l, j, i){
+  var gradMode = (S.view === 'grad' && !!S.last);
+  if(gradMode) return { mode: 'grad', v: S.last.gW[l][j][i], w: S.last.prev.W[l][j][i], g: S.last.gW[l][j][i] };
+  return { mode: 'weight', v: S.net.W[l][j][i], w: S.net.W[l][j][i], g: S.last ? S.last.gW[l][j][i] : 0 };
+}
+
 function drawNet(){
   var d = layout(), c = ctx.net, L = S.net.sizes.length, l, j, i;
   c.clearRect(0, 0, d.w, d.h);
-  var t = (performance.now() - S.animStart) / Math.max(240, stepDelay());
-  var grad = (S.view === 'grad' && S.last) ? S.last.gW : null;
+  var t = animT();
 
   /* 连线 */
   for(l = 1; l < L; l++){
     for(j = 0; j < S.net.sizes[l]; j++){
       for(i = 0; i < S.net.sizes[l-1]; i++){
         var p0 = nodePos[l-1][i], p1 = nodePos[l][j];
-        var w = S.net.W[l][j][i];
-        var g = grad ? grad[l][j][i] : 0;
-        var v = grad ? g : w, pick = S.pick && S.pick.l === l && S.pick.j === j && S.pick.i === i;
-        var mag = Math.min(1, Math.abs(v) / (grad ? 0.25 : 1.6));
-        c.strokeStyle = grad
+        var ev = edgeValue(l, j, i);
+        var v = ev.v, pick = S.pick && S.pick.l === l && S.pick.j === j && S.pick.i === i;
+        var mag = Math.min(1, Math.abs(v) / (ev.mode === 'grad' ? 0.25 : 1.6));
+        c.strokeStyle = ev.mode === 'grad'
           ? 'rgba(239,159,39,' + (0.12 + mag * 0.75).toFixed(3) + ')'
           : (v >= 0 ? 'rgba(55,138,221,' : 'rgba(226,75,74,') + (0.10 + mag * 0.72).toFixed(3) + ')';
         c.lineWidth = pick ? 3.4 : (0.5 + mag * 3.2);
@@ -537,7 +562,7 @@ document.getElementById('view').onclick = function(){
   S.view = S.view === 'weight' ? 'grad' : 'weight';
   this.textContent = S.view === 'grad' ? '权重视图' : '梯度视图';
   this.classList.toggle('on', S.view === 'grad');
-  document.getElementById('viewTip').textContent = '当前：' + (S.view === 'grad' ? '梯度视图（橙色深浅 = |∂L/∂w|）' : '权重视图');
+  updateViewTip();
   drawNet();
 };
 ['ds','arch','act'].forEach(function(id){ document.getElementById(id).onchange = build; });
@@ -562,7 +587,7 @@ CV.net.addEventListener('click', function(){ S.pick = S.hover; renderMath(); dra
 window.addEventListener('resize', drawAll);
 
 /* 测试钩子：供 Node + DOM 桩的回归测试读取真实状态（渲染层不依赖它） */
-window.__BP = { S: S, build: build, doStep: doStep, stepDelay: stepDelay };
+window.__BP = { S: S, build: build, doStep: doStep, stepDelay: stepDelay, animT: animT, edgeValue: edgeValue };
 
 build();
 loop();
