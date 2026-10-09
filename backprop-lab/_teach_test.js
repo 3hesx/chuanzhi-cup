@@ -362,6 +362,35 @@ console.log('\n===== T10：第 1 幕文案不得与实时数据矛盾（R4） ==
   BP.teachExit();
 }
 
+console.log('\n===== T11：实验卡结论必须来自本次真实运行 + 定性描述（R5） =====');
+{
+  BP.teachEnter();
+  for(let i = 0; i < CARDS.length; i++){
+    BP.cardRun(i);
+    const st = TM.cardState[i], b = st.res.base, e = st.res.exp;
+    const w = typeof CARDS[i].why === 'function' ? CARDS[i].why(b, e) : CARDS[i].why;
+    const html = strip(els.cards.innerHTML);
+    ok(w.indexOf(b.loss1.toFixed(4)) >= 0 && w.indexOf(e.loss1.toFixed(4)) >= 0,
+       `卡片 ${i+1}：解释里的数字取自本次运行（${b.loss1.toFixed(4)} / ${e.loss1.toFixed(4)}）`);
+    ok(html.indexOf(w.slice(0, 30)) >= 0, `卡片 ${i+1}：解释确实被渲染到结果区`);
+    ok(/定性/.test(w), `卡片 ${i+1}：结论写成定性描述`);
+    ok(/口径说明/.test(html), `卡片 ${i+1}：结果区标注了实测口径与复现限制`);
+  }
+  /* 高学习率这张卡：不得承诺某个固定损失 */
+  BP.cardRun(0);
+  const h1 = strip(els.cards.innerHTML);
+  ok(/混沌/.test(h1), '卡片 1 如实说明 η=20 已进入混沌区');
+  ok(!/损失 3\.89 \/ 准确率 46\.5%/.test(h1), '卡片 1 不再写死「损失 3.89 / 准确率 46.5%」');
+  ok(/不是写死的结论/.test(h1), '卡片 1 明确说明数字不是写死的结论');
+  /* 第 4 幕文案同样不得依赖未经验证的固定数字 */
+  BP.teachGo(3);
+  const t = strip(els.teachCard.innerHTML);
+  ok(/30 个随机种子/.test(t), '第 4 幕引用的是 30 个随机种子的统计口径');
+  ok(!/平均 99\.4%/.test(t), '第 4 幕不再使用站不住脚的「η=5 平均 99.4%」说法');
+  ok(/混沌区/.test(t), '第 4 幕如实提示高学习率已进入混沌区');
+  BP.teachExit();
+}
+
 console.log('\n===== 汇总 =====');
 console.log(`通过 ${pass} 项，失败 ${fail} 项`);
 console.log('说明：本测试在 Node + 最小 DOM 桩下执行，校验的是教学流程状态、公式与模型数值的一致性，');
