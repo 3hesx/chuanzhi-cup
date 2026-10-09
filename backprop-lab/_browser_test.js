@@ -281,6 +281,28 @@ const wait = (ms) => new Promise(r => setTimeout(r, ms));
     await page.click('#view');
   }
 
+  console.log('\n===== B9：重置网络的可复现性（过程可复现性的真实浏览器验证） =====');
+  {
+    /* 当前状态应为初始（B7 末尾已重置），先记录初始评估值 */
+    const init = await page.evaluate(() => window.__BP.evalAcc(window.__BP.S.net, window.__BP.S.data));
+    ok(typeof init.loss === 'number' && typeof init.acc === 'number',
+       `初始评估值可读（损失 ${init.loss.toFixed(4)} / 准确率 ${(init.acc * 100).toFixed(1)}%）`);
+    /* 先训练若干步，让状态真正偏离初始 */
+    for(let i = 0; i < 6; i++){ await page.click('#step'); await wait(120); }
+    const mid = await page.evaluate(() => window.__BP.evalAcc(window.__BP.S.net, window.__BP.S.data));
+    ok(await page.evaluate(() => window.__BP.S.step) >= 6, '训练已推进，状态偏离初始');
+    ok(mid.loss < init.loss, `训练后损失下降（${init.loss.toFixed(4)} → ${mid.loss.toFixed(4)}），说明参数真的变化了`);
+    /* 点「重置网络」：build() 内部 setSeed(20261009)，应回到与初始完全相同的确定性状态 */
+    await page.click('#reset');
+    await wait(250);
+    const after = await page.evaluate(() => window.__BP.evalAcc(window.__BP.S.net, window.__BP.S.data));
+    ok(await page.evaluate(() => window.__BP.S.step) === 0, '重置后步数归零');
+    ok(Math.abs(after.loss - init.loss) < 1e-12 && Math.abs(after.acc - init.acc) < 1e-12,
+       `重置后评估值与初始完全一致（损失 ${after.loss.toFixed(6)} == ${init.loss.toFixed(6)}，` +
+       `准确率 ${(after.acc * 100).toFixed(2)}% == ${(init.acc * 100).toFixed(2)}%）`);
+    ok(Math.abs(after.loss - mid.loss) > 1e-6, '重置确实恢复了初始状态，而非停留在训练后的状态');
+  }
+
   console.log('\n===== B8：控制台错误与横向溢出 =====');
   {
     const ov = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
