@@ -358,14 +358,26 @@ function applyPresetNow(){
   build();
 }
 
+/* 停止训练并复位播放按钮（修复 D2：原实现重置/切换数据集不清计时器，
+   网络归零后训练立刻继续，与用户预期不符） */
+function stopPlay(){
+  if(S.timer){ clearInterval(S.timer); S.timer = null; }
+  if(S.playing){
+    S.playing = false;
+    var b = document.getElementById('play');
+    b.textContent = '播放'; b.classList.add('primary');
+  }
+}
+
 function build(){
+  stopPlay();
   var sizes = [2].concat(document.getElementById('arch').value.split(',').map(Number), [1]);
   var act = document.getElementById('act').value;
   var kind = document.getElementById('ds').value;
   setSeed(20261009);
   S.data = makeDataset(kind, kind === 'spiral' ? 160 : 200);
   S.net = initNet(sizes, act);
-  S.step = 0; S.lossHist = []; S.last = null; S.pick = null; S.animStart = -1e9;
+  S.step = 0; S.lossHist = []; S.last = null; S.pick = null; S.hover = null; S.animStart = -1e9;
   updateStats(null); renderSuggest(); drawAll();
 }
 
