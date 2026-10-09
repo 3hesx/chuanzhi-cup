@@ -309,7 +309,10 @@ function trainStep(net, data, lr){
       }
     }
   }
-  return { loss: loss / N, acc: correct / N, gW: gW, gb: gb, gnorm: Math.sqrt(gnorm), sample: first, prev: prev, N: N };
+  /* lr 一并返回：本步【实际使用】的学习率。显示层校验历史更新时必须用它，
+     不能用「当前滑块值」——后者是下一步才会生效的值（修复 R2）。 */
+  return { loss: loss / N, acc: correct / N, gW: gW, gb: gb, gnorm: Math.sqrt(gnorm),
+           sample: first, prev: prev, N: N, lr: lr };
 }
 if(typeof module !== 'undefined' && module.exports){
   module.exports = { setSeed:setSeed, makeDataset:makeDataset, initNet:initNet, forward:forward, predict:predict, trainStep:trainStep, ACTS:ACTS };
@@ -638,6 +641,22 @@ function drawBound(){
   }
 }
 
+/* ---------- 学习率的两种语义（修复 R2） ----------
+   stepLr()   ：上一步【实际使用】的学习率（由 trainStep 记录，随该步的 w前/g/w后 一起冻结）
+   lrValue()  ：当前滑块值，即【下一步】才会生效的学习率
+   面板在校验历史更新（w后 = w前 − η·g）时必须用 stepLr()，
+   否则「改一下滑块」就会让历史上那一步看起来对不上，产生误报。 */
+function stepLr(){
+  return (S.last && typeof S.last.lr === 'number' && isFinite(S.last.lr)) ? S.last.lr : lrValue();
+}
+/* 两者不一致时给出说明，让用户知道「本步用了多少、下一步会用多少」 */
+function lrNote(){
+  var now = lrValue(), used = stepLr();
+  if(Math.abs(now - used) < 1e-12) return '';
+  return '<br><span style="color:var(--muted)">说明：这一步实际使用的是 η = ' + used.toFixed(2) +
+         '；当前滑块 η = ' + now.toFixed(2) + ' 将从你下一次「单步 / 播放」开始生效。</span>';
+}
+
 /* ---------- 数值展开面板 ---------- */
 function renderMath(){
   var el = document.getElementById('math');
@@ -649,7 +668,7 @@ function renderMath(){
     var wBefore = S.last.prev.W[l][j][i];
     var wAfter  = S.net.W[l][j][i];
     var g       = S.last.gW[l][j][i];
-    var lr      = lrValue();
+    var lr      = stepLr();        /* 本步实际使用的 η（修复 R2：不能用当前滑块值校验历史更新） */
     var ain = s.a[l-1][i], z = s.z[l][j], a = s.a[l][j], dl = s.delta[l][j];
     var gSingle = dl * ain;                 /* 单样本 #0 的梯度，仅用于演示链式法则 */
     var formula = wBefore - lr * g;         /* 全批量口径的更新公式 */
@@ -661,13 +680,14 @@ function renderMath(){
       '<span class="o">② 单样本梯度</span>（样本 #0，仅演示链式法则）　∂L/∂w|<sub>样本0</sub> = δ · a<sub>输入</sub> = <b>' + gSingle.toFixed(5) + '</b><br>' +
       '<span class="g">③ 实际用于更新的梯度</span>（全批量 N = ' + S.last.N + ' 的平均）　g = (1/N)·Σ<sub>k</sub> δ<sub>k</sub>·a<sub>k</sub> = <b>' + g.toFixed(5) + '</b>' +
       '　<span class="r">② 与 ③ 是两个不同口径，不可混用</span><br>' +
-      '<span class="g">④ 权重更新</span>（全批量口径）　w<sub>前</sub> = ' + wBefore.toFixed(4) +
+      '<span class="g">④ 权重更新</span>（全批量口径，η = ' + lr.toFixed(2) + ' 为本步实际使用值）　w<sub>前</sub> = ' + wBefore.toFixed(4) +
       '　−　η × g = ' + lr.toFixed(2) + ' × ' + g.toFixed(5) +
       '　→　w<sub>后</sub> = <b>' + formula.toFixed(4) + '</b>' +
       '　实际参数 = <b>' + wAfter.toFixed(4) + '</b>' +
       '　偏差 = ' + dev.toExponential(1) +
       (dev < 1e-9 ? '　<b style="color:var(--green)">✓ 与实际参数一致</b>' : '　<span class="r">⚠ 与实际参数不一致</span>') +
-      (Math.abs(g) < 1e-4 ? '<br><span class="r">提示：本步梯度接近 0，这条边几乎不更新</span>' : '');
+      (Math.abs(g) < 1e-4 ? '<br><span class="r">提示：本步梯度接近 0，这条边几乎不更新</span>' : '') +
+      lrNote();
     return;
   }
   var L = S.net.sizes.length;
@@ -685,9 +705,10 @@ function renderMath(){
     '<span class="o">单样本梯度</span>（样本 #0，仅演示链式法则）　∂L/∂W₁[0][0]|<sub>样本0</sub> = δ₁ · x₀ = <b>' + gS.toFixed(5) + '</b><br>' +
     '<span class="g">全批量平均梯度</span>（实际用于更新）　g = <b>' + gA.toFixed(5) + '</b>' +
     '　<span class="r">与上行的单样本梯度口径不同</span><br>' +
-    '<span class="g">权重更新</span>　η = ' + lrValue().toFixed(2) +
+    '<span class="g">权重更新</span>　η（本步实际使用）= ' + stepLr().toFixed(2) +
     '　→　W₁[0][0]：' + wB.toFixed(4) + ' → <b>' + wA.toFixed(4) + '</b>' +
-    '　（校验 |w后 − (w前 − η·g)| = ' + Math.abs(wA - (wB - lrValue() * gA)).toExponential(1) + '）';
+    '　（校验 |w后 − (w前 − η·g)| = ' + Math.abs(wA - (wB - stepLr() * gA)).toExponential(1) + '）' +
+    lrNote();
 }
 
 function renderPhase(){
@@ -699,7 +720,7 @@ function renderPhase(){
     if(t < PH.fwdEnd) out = '<b>① 前向传播</b>　激活值从输入层流向输出层，蓝色脉冲代表 a = σ(W·a + b) 逐步算出。';
     else if(t < PH.lossEnd) out = '<b>② 计算损失</b>　p = ' + S.last.sample.p.toFixed(4) + '，与真实标签 ' + S.last.sample.y + ' 对比得到 L = ' + S.last.loss.toFixed(4) + '。';
     else if(t < PH.bwdEnd) out = '<b>③ 反向传播</b>　橙色脉冲倒流：δ<sub>输出</sub> = p − y，逐层乘以 Wᵀ 和激活函数导数，算出每条边的 ∂L/∂w。';
-    else out = '<b>④ 更新权重</b>　w ← w − η·∂L/∂w（η = ' + lrValue().toFixed(2) + '），梯度范数 ' + S.last.gnorm.toFixed(3) + '。';
+    else out = '<b>④ 更新权重</b>　w ← w − η·∂L/∂w（本步实际使用 η = ' + stepLr().toFixed(2) + '），梯度范数 ' + S.last.gnorm.toFixed(3) + '。';
     out += '<span style="color:var(--muted)"> ' + animModeText() + '</span>';
   }
   /* 脏检查：同一训练步内文本不变时不重写 innerHTML（修复 C4 的每帧开销） */
@@ -939,7 +960,7 @@ var TEACH = [
              '　→　δ输出 = p − y = <b>' + s2.delta[L-1][0].toFixed(5) + '</b><br>' +
              'δ₁[0] = (W₂ᵀ·δ输出) ⊙ ' + S.net.actName + '′(z₁[0]) = ' + s2.delta[1][0].toFixed(5) + '<br>' +
              'W₁[0][0]：w前 ' + wB.toFixed(4) + '，全批量梯度 g = ' + g.toFixed(5) +
-             '，η = ' + lrValue().toFixed(2) + '　→　w后 <b>' + wA.toFixed(4) + '</b>';
+             '，η（本步实际使用）= ' + stepLr().toFixed(2) + '　→　w后 <b>' + wA.toFixed(4) + '</b>';
     },
     quiz: {
       q: '本教具中，输出层的误差项 δ输出 等于什么？',
@@ -1283,6 +1304,8 @@ window.__BP = { S: S, TM: TM, build: build, doStep: doStep, stepDelay: stepDelay
                 edgeValue: edgeValue, syncAnimMode: syncAnimMode, PH: PH, ANIM_FREE_MS: ANIM_FREE_MS,
                 PRESETS: PRESETS, renderSuggest: renderSuggest, applyPresetNow: applyPresetNow,
                 onDataOrActChange: onDataOrActChange,
+                /* 学习率语义（修复 R2） */
+                lrValue: lrValue, stepLr: stepLr, renderMath: renderMath,
                 /* 教学模式（V1.1） */
                 TEACH: TEACH, CARDS: CARDS, teachEnter: teachEnter, teachExit: teachExit,
                 teachGo: teachGo, renderTeach: renderTeach, renderTeachLive: renderTeachLive,

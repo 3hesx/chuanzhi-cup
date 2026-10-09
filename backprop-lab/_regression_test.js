@@ -134,6 +134,61 @@ console.log('\n===== A1/A2：默认链路（未选中连线）同样满足口径
   ok(dev < 1e-9, '默认链路的更新校验值 < 1e-9（实际 ' + dev + '）');
 }
 
+console.log('\n===== R2：学习率语义 —— 历史那一步必须用「本步实际使用的 η」来校验 =====');
+{
+  BP.build();
+  const e = { l:1, j:0, i:0 };
+  S.pick = e;
+  BP.doStep();
+  ok(S.last.lr === 0.5, `trainStep 把本步实际使用的 η 记录进 S.last（${S.last.lr}）`);
+  ok(BP.stepLr() === 0.5, `stepLr() 取到本步 η = ${BP.stepLr()}`);
+
+  /* 核心回归：走完一步后再改滑块，历史那一步的校验不得误报不一致 */
+  els.lr.value = '2.5'; els.lr.oninput();
+  ok(BP.lrValue() === 2.5, '滑块已改为 2.5（这是下一步才会生效的值）');
+  ok(BP.stepLr() === 0.5, '「本步实际使用」的 η 仍是 0.5，不随滑块变化');
+  BP.renderMath();
+  const t1 = strip(els.math.innerHTML);
+  ok(/✓ 与实际参数一致/.test(t1), '改滑块后面板仍判定一致（修复前会误报「不一致」）');
+  const dev1 = parseFloat((t1.match(/偏差 = ([\d.e+-]+)/) || [0, '1'])[1]);
+  ok(dev1 < 1e-9, `改滑块后校验偏差仍 < 1e-9（实际 ${dev1}）`);
+  ok(/η × g = 0\.50 ×/.test(t1), '更新公式里用的仍是本步 η = 0.50，而不是滑块上的 2.50');
+  ok(/本步实际使用/.test(t1) && /将从你下一次/.test(t1), '面板区分了「本步 η」与「下一步 η」');
+  /* 证据：如果还用旧逻辑（拿滑块 2.5 去校验本步），偏差会大到足以触发误报 */
+  const naive = Math.abs(S.net.W[e.l][e.j][e.i] - (S.last.prev.W[e.l][e.j][e.i] - 2.5 * S.last.gW[e.l][e.j][e.i]));
+  ok(naive > 1e-3, `旧逻辑（用滑块 2.5 校验本步）的偏差会是 ${naive.toExponential(2)} —— 证明这条断言确实能抓到 R2`);
+
+  /* 下一步必须真的改用新滑块值 */
+  BP.doStep();
+  ok(S.last.lr === 2.5, `下一步实际使用滑块上的新 η（S.last.lr = ${S.last.lr}）`);
+
+  /* 反向对照：故意破坏时，真实的不一致仍必须被检出（不得靠放宽阈值 / 关闭警告掩盖） */
+  BP.doStep();
+  const real = S.net.W[e.l][e.j][e.i];
+  S.net.W[e.l][e.j][e.i] = real + 0.05;
+  BP.renderMath();
+  const t2 = strip(els.math.innerHTML);
+  ok(/⚠ 与实际参数不一致/.test(t2), '人为把参数改坏后，面板仍能检出不一致');
+  const dev2 = parseFloat((t2.match(/偏差 = ([\d.e+-]+)/) || [0, '0'])[1]);
+  ok(dev2 > 1e-3, `破坏后的偏差被如实显示（${dev2.toExponential(2)}）`);
+  S.net.W[e.l][e.j][e.i] = real;
+  BP.renderMath();
+  ok(/✓ 与实际参数一致/.test(strip(els.math.innerHTML)), '恢复参数后重新判定为一致（校验是活的，不是恒真）');
+
+  /* 默认链路（未选中连线）同样使用本步 η */
+  S.pick = null;
+  BP.doStep();
+  els.lr.value = '0.8'; els.lr.oninput();
+  BP.renderMath();
+  const t3 = strip(els.math.innerHTML);
+  const dev3 = parseFloat((t3.match(/\|w后 − \(w前 − η·g\)\| = ([\d.e+-]+)/) || [0, '1'])[1]);
+  ok(dev3 < 1e-9, `默认链路在改滑块后校验仍 < 1e-9（实际 ${dev3}）`);
+
+  /* 复原：后续小节依赖 lr = 0.5 与一个可用的 S.last */
+  els.lr.value = '0.5'; els.lr.oninput();
+  BP.build(); BP.doStep();
+}
+
 console.log('\n===== C1 前置：prev 快照语义（梯度与更新前参数严格配对） =====');
 {
   const lr = parseFloat(els.lr.value);
