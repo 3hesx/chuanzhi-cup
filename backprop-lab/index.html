@@ -808,6 +808,10 @@ var TM = { on:false, done:false, act:0, chosen:-1, answered:false, live:{}, card
 
 function dsName(v){ return ({ xor:'XOR 异或', circle:'同心圆', spiral:'双螺旋' })[v] || v; }
 
+/* 文案允许写成函数：凡是要跟着当前状态变的说明，一律动态生成，
+   不把某一次运行的偶然结果写成「所有配置都成立」的事实（修复 R4）。 */
+function txtOf(v){ return typeof v === 'function' ? v() : v; }
+
 /* 只做前向推理，不更新参数——用于「当前准确率 / 当前损失」这类只读指标 */
 function evalAcc(net, data){
   var N = data.X.length, loss = 0, correct = 0, k;
@@ -909,7 +913,21 @@ var TEACH = [
     desc: '网络结构 2 → 8 → 8 → 1：输入两个坐标，输出一个 0~1 的概率 p；p ≥ 0.5 判蓝类，否则红类。' +
           '权重是均值为 0 的小随机数，所以它一开始什么都不懂。',
     todo: '点「单步」走一步，或点「播放 5 秒」看准确率怎么从抛硬币开始往上爬。',
-    observe: '训练前损失约 0.69（≈ ln2，正好是「瞎猜」的交叉熵）、准确率约 50%、决策边界是一整片同色。',
+    /* 实测依据（20 个随机种子，XOR + tanh + 2-8-8-1，未训练）：
+       初始损失 0.7000 ~ 1.0732（均值 0.7920），初始准确率 45.0% ~ 58.5%（均值 49.6%）。
+       默认种子 20261009 这一次是 0.9261 / 45.0%，所以「约 0.69 / 约 50%」不能写成普遍事实。 */
+    observe: function(){
+      if(S.step === 0){
+        var e = evalAcc(S.net, S.data);
+        return '未训练时，输出层输入接近 0，p 平均在 0.5 附近，所以损失大致落在 ln2 ≈ 0.69 附近、' +
+               '准确率大致在 50% 附近；但具体数字取决于这一次随机初始化（本幕配置实测 20 个随机种子：' +
+               '初始损失 0.70 ~ 1.07，准确率 45.0% ~ 58.5%）。' +
+               '本次初始化的真实值是损失 ' + e.loss.toFixed(4) + '、准确率 ' + (e.acc * 100).toFixed(1) +
+               '% —— 一律以右侧实时数据为准。';
+      }
+      return '已经训练过就不是「瞎猜」了：损失与准确率会随步数变化，右侧实时数据是当前的真实值；' +
+             '想再看一次未训练的样子，点「重置网络」。';
+    },
     setup: function(){ setCfg({ ds:'xor', arch:'8,8', act:'tanh', lr:0.5, speed:3 }); build(); },
     actions: [
       { label:'单步',        fn:function(){ doStep(true); } },
@@ -920,7 +938,8 @@ var TEACH = [
       var e = evalAcc(S.net, S.data);
       return '当前步数 <b>' + S.step + '</b>；此刻损失 <b>' + e.loss.toFixed(4) + '</b>、准确率 <b>' +
              (e.acc * 100).toFixed(1) + '%</b>。' +
-             (S.step === 0 ? '（未训练：输出层输入接近 0 → p ≈ 0.5 → 约等于抛硬币）' : '');
+             (S.step === 0 ? '（未训练：输出层输入平均接近 0 → p 平均 ≈ 0.5 → 大致相当于抛硬币；' +
+                             '单个样本的 p 可能差很远，同层也会有明显不同的激活值）' : '');
     },
     quiz: {
       q: '一个刚初始化、还没训练的网络，对二分类任务的准确率最接近哪个值？',
@@ -928,8 +947,10 @@ var TEACH = [
       ans: 1,
       why: function(){
         var e = evalAcc(S.net, S.data);
-        return '权重取自均值 0 的小随机分布，输出层 sigmoid 的输入 z 接近 0，于是 p ≈ 0.5；' +
-               '以 0.5 为阈值判断时，正确与错误各占一半。当前界面实测准确率 ' + (e.acc * 100).toFixed(1) +
+        return '权重取自均值 0 的小随机分布，输出层 sigmoid 的平均输入接近 0，于是 p 平均 ≈ 0.5；' +
+               '以 0.5 为阈值判断时，正确与错误大致各占一半（是「大致」，不是精确的 50%：' +
+               '本幕配置实测 20 个随机种子，初始准确率在 45.0% ~ 58.5% 之间）。' +
+               '当前界面实测准确率 ' + (e.acc * 100).toFixed(1) +
                '%（你也可以点「重置网络」回到未训练状态再看一次）。';
       }
     }
@@ -1126,11 +1147,11 @@ function renderTeach(){
     '<div class="teach-top"><h3>第 ' + (TM.act + 1) + ' 幕 · ' + a.title + '</h3>' +
     '<span class="badge">教学模式 · 共 ' + TEACH.length + ' 幕</span><div class="dots">' + dots + '</div></div>' +
     '<div class="tgrid">' +
-      '<div class="tsec"><span class="t">教学目标</span>' + a.goal + '</div>' +
-      '<div class="tsec"><span class="t">说明</span>' + a.desc + '</div>' +
-      '<div class="tsec"><span class="t">你可以做什么</span>' + a.todo + '</div>' +
+      '<div class="tsec"><span class="t">教学目标</span>' + txtOf(a.goal) + '</div>' +
+      '<div class="tsec"><span class="t">说明</span>' + txtOf(a.desc) + '</div>' +
+      '<div class="tsec"><span class="t">你可以做什么</span>' + txtOf(a.todo) + '</div>' +
       '<div class="tsec"><span class="t">你会看到什么（实时）</span><span id="tLive"></span></div>' +
-      '<div class="tsec"><span class="t">本幕要抓住的现象</span>' + a.observe + '</div>' +
+      '<div class="tsec"><span class="t">本幕要抓住的现象</span><span id="tObs">' + txtOf(a.observe) + '</span></div>' +
     '</div>' +
     '<div class="teach-actions">' + acts +
       '<button id="tPrev"' + (TM.act === 0 ? ' disabled style="opacity:.45"' : '') + '>上一幕</button>' +
@@ -1168,6 +1189,13 @@ function renderTeachLive(force){
   if(!el) return;
   var txt = TEACH[TM.act].live();
   if(force || el.dataset.last !== txt){ el.dataset.last = txt; el.innerHTML = txt; }
+  /* 「本幕要抓住的现象」可能随状态变化（例如第 1 幕的未训练 / 已训练两种说法），
+     一起刷新，避免训练开始后这段说明还停在旧状态（修复 R4 的连带问题） */
+  var ob = document.getElementById('tObs');
+  if(ob){
+    var ot = txtOf(TEACH[TM.act].observe);
+    if(force || ob.dataset.last !== ot){ ob.dataset.last = ot; ob.innerHTML = ot; }
+  }
 }
 
 function teachGo(i){

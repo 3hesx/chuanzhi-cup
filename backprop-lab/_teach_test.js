@@ -331,6 +331,37 @@ console.log('\n===== T9：学习率滑块 / 标签 / 实际训练参数必须一
   BP.teachExit();
 }
 
+console.log('\n===== T10：第 1 幕文案不得与实时数据矛盾（R4） =====');
+{
+  BP.teachEnter();
+  BP.teachGo(0);
+  ok(S.step === 0, '进入第 1 幕时处于未训练状态');
+  const e = BP.evalAcc(S.net, S.data);
+  const live = strip(getEl('tLive').innerHTML);
+  const obs  = strip(getEl('tObs').innerHTML);
+  ok(live.indexOf(e.loss.toFixed(4)) >= 0, `实时数据块的损失与真实计算一致（${e.loss.toFixed(4)}）`);
+  ok(live.indexOf((e.acc * 100).toFixed(1) + '%') >= 0, `实时数据块的准确率与真实计算一致（${(e.acc * 100).toFixed(1)}%）`);
+  /* 默认配置的真实初始值并不是 0.69 / 50% —— 这正是 R4 的来源 */
+  ok(e.loss > 0.8, `默认配置（XOR+tanh，种子 20261009）初始损失实测 ${e.loss.toFixed(4)}，确实不是 0.69`);
+  ok(!/训练前损失约 0\.69/.test(obs), '不再把「损失约 0.69」写成本配置的既定事实');
+  ok(!/准确率约 50%/.test(obs), '不再把「准确率约 50%」写成本配置的既定事实');
+  ok(/大致|取决于|20 个随机种子/.test(obs), '改用「大致 / 取决于随机初始化 / 给出实测区间」的表述');
+  /* 未训练时，现象说明里给出的必须是本次的真实值 */
+  ok(obs.indexOf(e.loss.toFixed(4)) >= 0, '未训练时现象说明给出本次真实损失');
+  ok(obs.indexOf((e.acc * 100).toFixed(1) + '%') >= 0, '未训练时现象说明给出本次真实准确率');
+  /* 检查点解释引用的也必须是当前界面的实测值 */
+  submit(TEACH[0].quiz.ans);
+  const fb = strip(els.teachCard.innerHTML);
+  ok(fb.indexOf((BP.evalAcc(S.net, S.data).acc * 100).toFixed(1) + '%') >= 0, '检查点解释引用的是界面当前实测准确率');
+  /* 训练开始后，现象说明要跟着切换，不能停留在「未训练」的说法上 */
+  clickAct(0);
+  const obs2 = strip(getEl('tObs').innerHTML);
+  ok(S.step === 1, '已走了一步');
+  ok(/已经训练过/.test(obs2) && obs2.indexOf(e.loss.toFixed(4)) < 0,
+     '训练后现象说明切换为「以实时数据为准」，不再声称未训练时的数值');
+  BP.teachExit();
+}
+
 console.log('\n===== 汇总 =====');
 console.log(`通过 ${pass} 项，失败 ${fail} 项`);
 console.log('说明：本测试在 Node + 最小 DOM 桩下执行，校验的是教学流程状态、公式与模型数值的一致性，');
