@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>反向传播可视化实验室 · Backprop Lab</title>
+<style>
+  :root{
+    --bg:#0f1117; --panel:#171a23; --panel2:#1d2130; --border:#2a2f3d;
+    --text:#e6e8ee; --muted:#8b90a0;
+    --blue:#378ADD; --red:#E24B4A; --orange:#EF9F27; --green:#1D9E75; --purple:#7F77DD;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:13px;line-height:1.6;padding:16px}
+  header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  h1{font-size:16px;font-weight:500}
+  header span{color:var(--muted);font-size:12px}
+  .badge{background:var(--panel2);border:0.5px solid var(--border);border-radius:999px;padding:2px 10px;font-size:11px;color:var(--muted)}
+  .grid{display:grid;grid-template-columns:210px minmax(0,1fr) 300px;gap:12px;align-items:start}
+  .card{background:var(--panel);border:0.5px solid var(--border);border-radius:12px;padding:12px 14px}
+  .card h2{font-size:13px;font-weight:500;margin-bottom:10px;color:var(--text)}
+  .card h2 em{font-style:normal;color:var(--muted);font-size:11px;font-weight:400;margin-left:6px}
+  label{display:block;color:var(--muted);font-size:11px;margin:10px 0 4px}
+  select,input[type=range]{width:100%}
+  select{background:var(--panel2);color:var(--text);border:0.5px solid var(--border);border-radius:8px;padding:6px 8px;font-size:12px}
+  input[type=range]{accent-color:var(--blue)}
+  .row{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}
+  button{flex:1;min-width:62px;background:var(--panel2);color:var(--text);border:0.5px solid var(--border);border-radius:8px;padding:7px 6px;font-size:12px;cursor:pointer;font-family:inherit}
+  button:hover{border-color:var(--border);background:#242938}
+  button.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+  button.on{background:var(--orange);border-color:var(--orange);color:#1a1204}
+  canvas{display:block;width:100%;border-radius:8px;background:#0c0e14}
+  .stat{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .stat div{background:var(--panel2);border-radius:8px;padding:8px 10px}
+  .stat span{display:block;color:var(--muted);font-size:11px}
+  .stat b{font-size:16px;font-weight:500;font-variant-numeric:tabular-nums}
+  #math{font-family:ui-monospace,"SFMono-Regular",Consolas,monospace;font-size:11.5px;line-height:1.9;color:var(--muted)}
+  #math b{color:var(--text);font-weight:500}
+  #math .k{color:var(--blue)}
+  #math .o{color:var(--orange)}
+  #math .g{color:var(--green)}
+  #math .r{color:var(--red)}
+  .phase{margin-top:10px;padding:8px 10px;background:var(--panel2);border-radius:8px;font-size:12px;color:var(--muted);min-height:34px}
+  .phase b{color:var(--orange);font-weight:500}
+  .legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px;font-size:11px;color:var(--muted)}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+  footer{margin-top:12px;color:var(--muted);font-size:11px}
+  @media(max-width:1080px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>反向传播可视化实验室</h1>
+  <span>把链式法则拆开，看梯度从输出层一路倒流回输入层</span>
+  <span class="badge">浏览器内真实训练 · 零依赖单文件</span>
+</header>
+
+<div class="grid">
+  <!-- 控制面板 -->
+  <div class="card">
+    <h2>控制台</h2>
+    <label>数据集</label>
+    <select id="ds">
+      <option value="xor">XOR 异或</option>
+      <option value="circle">同心圆</option>
+      <option value="spiral">双螺旋</option>
+    </select>
+    <label>隐藏层结构</label>
+    <select id="arch">
+      <option value="4,4">2 → 4 → 4 → 1</option>
+      <option value="8,8" selected>2 → 8 → 8 → 1</option>
+      <option value="12,12">2 → 12 → 12 → 1</option>
+      <option value="6,6,6">2 → 6 → 6 → 6 → 1</option>
+    </select>
+    <label>激活函数</label>
+    <select id="act">
+      <option value="tanh" selected>tanh</option>
+      <option value="relu">ReLU</option>
+      <option value="sigmoid">Sigmoid</option>
+    </select>
+    <label>学习率 <b id="lrv" style="color:var(--text)">0.50</b></label>
+    <input type="range" id="lr" min="0.01" max="3" step="0.01" value="0.5">
+    <label>训练速度 <b id="spv" style="color:var(--text)">中</b></label>
+    <input type="range" id="speed" min="1" max="5" step="1" value="3">
+    <div class="row">
+      <button id="play" class="primary">播放</button>
+      <button id="step">单步</button>
+    </div>
+    <div class="row">
+      <button id="reset">重置网络</button>
+      <button id="view">梯度视图</button>
+    </div>
+    <div class="stat">
+      <div><span>训练步数</span><b id="sStep">0</b></div>
+      <div><span>损失 Loss</span><b id="sLoss">—</b></div>
+      <div><span>准确率</span><b id="sAcc">—</b></div>
+      <div><span>梯度范数</span><b id="sGrad">—</b></div>
+    </div>
+  </div>
+
+  <!-- 网络图 -->
+  <div class="card">
+    <h2>网络结构与信号流动<em>点击任意一条连线，查看它的完整数值链路</em></h2>
+    <canvas id="net" height="430"></canvas>
+    <div class="legend">
+      <span><i style="background:var(--blue)"></i>正权重 / 前向激活</span>
+      <span><i style="background:var(--red)"></i>负权重</span>
+      <span><i style="background:var(--orange)"></i>反向梯度</span>
+      <span id="viewTip">当前：权重视图</span>
+    </div>
+    <div class="phase" id="phase">点击「播放」开始训练，或用「单步」逐帧观察一次完整的正向 + 反向传播。</div>
+  </div>
+
+  <!-- 右侧图表 -->
+  <div>
+    <div class="card">
+      <h2>损失曲线<em>越小越好</em></h2>
+      <canvas id="loss" height="150"></canvas>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <h2>决策边界<em>看着边界「长」出来</em></h2>
+      <canvas id="bound" height="230"></canvas>
+    </div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:12px">
+  <h2>链式法则数值展开<em>样本 #0 在第一个隐藏神经元上的完整链路（也可点击网络中的连线）</em></h2>
+  <div id="math">等待训练…</div>
+</div>
+
+<footer>数学层（数据生成 / 前向 / 反向 / 参数更新）与渲染层完全解耦，可在无 DOM 环境下单独测试。</footer>
+
+<script id="core">
+/* ================= 核心数学层（不依赖 DOM，可单独测试） ================= */
+var _seedState = 20261009;
+function setSeed(v){ _seedState = (v|0) || 1; }
+function rnd(){ _seedState = (_seedState * 1103515245 + 12345) % 2147483648; return _seedState / 2147483648; }
+function randn(){ var u = 1 - rnd(); if(u < 1e-12) u = 1e-12; var v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+
+var ACTS = {
+  tanh:    { f: function(z){ return Math.tanh(z); },                 d: function(z,a){ return 1 - a*a; },      label:'tanh' },
+  relu:    { f: function(z){ return z > 0 ? z : 0; },                d: function(z,a){ return z > 0 ? 1 : 0; }, label:'ReLU' },
+  sigmoid: { f: function(z){ return 1 / (1 + Math.exp(-z)); },        d: function(z,a){ return a * (1 - a); },   label:'Sigmoid' }
+};
+
+function makeDataset(kind, n){
+  n = n || 200;
+  var X = [], Y = [], i, x, y, r, a, lab;
+  if(kind === 'circle'){
+    for(i = 0; i < n; i++){
+      a = rnd() * Math.PI * 2; r = 0.15 + rnd() * 0.85;
+      if(i % 2 === 0) r = 0.15 + rnd() * 0.35; else r = 0.62 + rnd() * 0.38;
+      x = r * Math.cos(a); y = r * Math.sin(a); X.push([x, y]); Y.push(r < 0.5 ? 1 : 0);
+    }
+  } else if(kind === 'spiral'){
+    var half = Math.floor(n / 2);
+    for(i = 0; i < half; i++){
+      r = i / half * 0.95; a = i / half * 3.2 * Math.PI + 0.0;
+      X.push([r * Math.cos(a), r * Math.sin(a)]); Y.push(1);
+      r = i / half * 0.95; a = i / half * 3.2 * Math.PI + Math.PI;
+      X.push([r * Math.cos(a), r * Math.sin(a)]); Y.push(0);
+    }
+  } else {
+    for(i = 0; i < n; i++){
+      x = rnd() * 2 - 1; y = rnd() * 2 - 1;
+      X.push([x, y]); Y.push((x * y >= 0) ? 1 : 0);
+    }
+  }
+  return { X: X, Y: Y };
+}
+
+function initNet(sizes, actName){
+  var net = { sizes: sizes.slice(), act: ACTS[actName] || ACTS.tanh, actName: actName, W: [], b: [] };
+  for(var l = 1; l < sizes.length; l++){
+    var nin = sizes[l-1], nout = sizes[l], scale = Math.sqrt(1 / nin);
+    var w = [], bb = [], j, i;
+    for(j = 0; j < nout; j++){
+      var row = [];
+      for(i = 0; i < nin; i++) row.push(randn() * scale * 1.6);
+      w.push(row); bb.push(0);
+    }
+    net.W[l] = w; net.b[l] = bb;
+  }
+  return net;
+}
+
+function forward(net, x){
+  var L = net.sizes.length, a = [x.slice()], z = [null], l, j, i, s;
+  for(l = 1; l < L; l++){
+    var prev = a[l-1], zz = new Array(net.sizes[l]), aa = new Array(net.sizes[l]);
+    for(j = 0; j < net.sizes[l]; j++){
+      s = net.b[l][j];
+      for(i = 0; i < prev.length; i++) s += net.W[l][j][i] * prev[i];
+      zz[j] = s;
+      aa[j] = (l === L - 1) ? 1 / (1 + Math.exp(-s)) : net.act.f(s);
+    }
+    z[l] = zz; a[l] = aa;
+  }
+  return { a: a, z: z };
+}
+
+function predict(net, x){ var f = forward(net, x); return f.a[f.a.length - 1][0]; }
+
+/* 一次完整的前向 + 反向 + 参数更新（全批量梯度下降） */
+function trainStep(net, data, lr){
+  var L = net.sizes.length, N = data.X.length, l, j, i, k;
+  var gW = [], gb = [];
+  for(l = 1; l < L; l++){
+    var gw = new Array(net.sizes[l]);
+    for(j = 0; j < net.sizes[l]; j++){ gw[j] = new Array(net.sizes[l-1]); for(i = 0; i < net.sizes[l-1]; i++) gw[j][i] = 0; }
+    gW[l] = gw; gb[l] = new Array(net.sizes[l]).fill(0);
+  }
+  var loss = 0, correct = 0, first = null;
+  for(k = 0; k < N; k++){
+    var fwd = forward(net, data.X[k]);
+    var p = fwd.a[L-1][0], y = data.Y[k];
+    p = Math.min(1 - 1e-9, Math.max(1e-9, p));
+    loss += -(y * Math.log(p) + (1 - y) * Math.log(1 - p));
+    if(((p >= 0.5) ? 1 : 0) === y) correct++;
+
+    var delta = new Array(L);
+    delta[L-1] = [p - y];
+    for(l = L - 2; l >= 1; l--){
+      var d = new Array(net.sizes[l]);
+      for(j = 0; j < net.sizes[l]; j++){
+        var s = 0;
+        for(i = 0; i < net.sizes[l+1]; i++) s += net.W[l+1][i][j] * delta[l+1][i];
+        d[j] = s * net.act.d(fwd.z[l][j], fwd.a[l][j]);
+      }
+      delta[l] = d;
+    }
+    for(l = 1; l < L; l++){
+      for(j = 0; j < net.sizes[l]; j++){
+        gb[l][j] += delta[l][j];
+        for(i = 0; i < net.sizes[l-1]; i++) gW[l][j][i] += delta[l][j] * fwd.a[l-1][i];
+      }
+    }
+    if(k === 0) first = { a: fwd.a, z: fwd.z, delta: delta, p: p, y: y, x: data.X[k] };
+  }
+  var inv = 1 / N, gnorm = 0;
+  for(l = 1; l < L; l++){
+    for(j = 0; j < net.sizes[l]; j++){
+      gb[l][j] *= inv;
+      net.b[l][j] -= lr * gb[l][j];
+      gnorm += gb[l][j] * gb[l][j];
+      for(i = 0; i < net.sizes[l-1]; i++){
+        gW[l][j][i] *= inv;
+        net.W[l][j][i] -= lr * gW[l][j][i];
+        gnorm += gW[l][j][i] * gW[l][j][i];
+      }
+    }
+  }
+  return { loss: loss / N, acc: correct / N, gW: gW, gb: gb, gnorm: Math.sqrt(gnorm), sample: first };
+}
+if(typeof module !== 'undefined' && module.exports){
+  module.exports = { setSeed:setSeed, makeDataset:makeDataset, initNet:initNet, forward:forward, predict:predict, trainStep:trainStep, ACTS:ACTS };
+}
+</script>
+
+<script>
+/* ================= 渲染层 + 交互层 ================= */
+var CV = { net: document.getElementById('net'), loss: document.getElementById('loss'), bound: document.getElementById('bound') };
+var ctx = { net: CV.net.getContext('2d'), loss: CV.loss.getContext('2d'), bound: CV.bound.getContext('2d') };
+
+var S = {
+  net: null, data: null, step: 0, lossHist: [], playing: false,
+  view: 'weight', animStart: -1e9, last: null, hover: null, pick: null, timer: null
+};
+
+function fit(cv, c){
+  var dpr = window.devicePixelRatio || 1, w = cv.clientWidth;
+  if(!cv.dataset.baseH) cv.dataset.baseH = cv.getAttribute('height');
+  var h = parseInt(cv.dataset.baseH, 10);
+  cv.width = w * dpr; cv.height = h * dpr; cv.style.height = h + 'px';
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { w: w, h: h };
+}
+
+function build(){
+  var sizes = [2].concat(document.getElementById('arch').value.split(',').map(Number), [1]);
+  var act = document.getElementById('act').value;
+  var kind = document.getElementById('ds').value;
+  setSeed(20261009);
+  S.data = makeDataset(kind, kind === 'spiral' ? 160 : 200);
+  S.net = initNet(sizes, act);
+  S.step = 0; S.lossHist = []; S.last = null; S.pick = null; S.animStart = -1e9;
+  updateStats(null); drawAll();
+}
+
+function lrValue(){ return parseFloat(document.getElementById('lr').value); }
+function stepDelay(){ return [700, 420, 240, 130, 60][parseInt(document.getElementById('speed').value, 10) - 1]; }
+
+function doStep(){
+  var r = trainStep(S.net, S.data, lrValue());
+  S.step++; S.last = r; S.lossHist.push(r.loss);
+  if(S.lossHist.length > 4000) S.lossHist.shift();
+  S.animStart = performance.now();
+  updateStats(r); drawAll();
+}
+
+function updateStats(r){
+  document.getElementById('sStep').textContent = S.step;
+  document.getElementById('sLoss').textContent = r ? r.loss.toFixed(4) : '—';
+  document.getElementById('sAcc').textContent = r ? (r.acc * 100).toFixed(1) + '%' : '—';
+  document.getElementById('sGrad').textContent = r ? r.gnorm.toFixed(3) : '—';
+  renderMath(); renderPhase();
+}
+
+/* ---------- 网络图 ---------- */
+var nodePos = [];
+function layout(){
+  var d = fit(CV.net, ctx.net), L = S.net.sizes.length;
+  var padX = 60, padY = 34, gapX = (d.w - padX * 2) / Math.max(1, L - 1);
+  nodePos = [];
+  for(var l = 0; l < L; l++){
+    var arr = [], n = S.net.sizes[l];
+    var gapY = (d.h - padY * 2) / Math.max(1, n - 1 || 1);
+    for(var j = 0; j < n; j++){
+      var y = n === 1 ? d.h / 2 : padY + (n === 1 ? 0 : gapY * j);
+      arr.push({ x: padX + gapX * l, y: y });
+    }
+    nodePos.push(arr);
+  }
+  return d;
+}
+
+function edgeList(){
+  var out = [];
+  for(var l = 1; l < S.net.sizes.length; l++)
+    for(var j = 0; j < S.net.sizes[l]; j++)
+      for(var i = 0; i < S.net.sizes[l-1]; i++)
+        out.push({ l:l, j:j, i:i, w:S.net.W[l][j][i] });
+  return out;
+}
+
+function drawNet(){
+  var d = layout(), c = ctx.net, L = S.net.sizes.length, l, j, i;
+  c.clearRect(0, 0, d.w, d.h);
+  var t = (performance.now() - S.animStart) / Math.max(240, stepDelay());
+  var grad = (S.view === 'grad' && S.last) ? S.last.gW : null;
+
+  /* 连线 */
+  for(l = 1; l < L; l++){
+    for(j = 0; j < S.net.sizes[l]; j++){
+      for(i = 0; i < S.net.sizes[l-1]; i++){
+        var p0 = nodePos[l-1][i], p1 = nodePos[l][j];
+        var w = S.net.W[l][j][i];
+        var g = grad ? grad[l][j][i] : 0;
+        var v = grad ? g : w, pick = S.pick && S.pick.l === l && S.pick.j === j && S.pick.i === i;
+        var mag = Math.min(1, Math.abs(v) / (grad ? 0.25 : 1.6));
+        c.strokeStyle = grad
+          ? 'rgba(239,159,39,' + (0.12 + mag * 0.75).toFixed(3) + ')'
+          : (v >= 0 ? 'rgba(55,138,221,' : 'rgba(226,75,74,') + (0.10 + mag * 0.72).toFixed(3) + ')';
+        c.lineWidth = pick ? 3.4 : (0.5 + mag * 3.2);
+        c.beginPath(); c.moveTo(p0.x, p0.y); c.lineTo(p1.x, p1.y); c.stroke();
+      }
+    }
+  }
+
+  /* 脉冲动画：前向蓝 → 反向橙 */
+  if(t >= 0 && t < 1.6){
+    var dirFwd = t < 0.75, prog = dirFwd ? t / 0.75 : (t - 0.78) / 0.75;
+    for(l = 1; l < L; l++){
+      var seg = 1 / (L - 1);
+      var lp = dirFwd ? (prog - (l - 1) * seg) / seg : (1 - prog - (l - 1) * seg) / seg;
+      if(lp < 0 || lp > 1) continue;
+      for(j = 0; j < S.net.sizes[l]; j++){
+        for(i = 0; i < S.net.sizes[l-1]; i++){
+          var a0 = nodePos[l-1][i], a1 = nodePos[l][j];
+          var px = a0.x + (a1.x - a0.x) * lp, py = a0.y + (a1.y - a0.y) * lp;
+          var alpha = 0.85 * Math.sin(Math.PI * lp);
+          c.fillStyle = dirFwd ? 'rgba(133,183,235,' + alpha.toFixed(3) + ')' : 'rgba(239,159,39,' + alpha.toFixed(3) + ')';
+          c.beginPath(); c.arc(px, py, 3.1, 0, Math.PI * 2); c.fill();
+        }
+      }
+    }
+  }
+
+  /* 节点 */
+  var act = S.net.actName;
+  for(l = 0; l < L; l++){
+    for(j = 0; j < S.net.sizes[l]; j++){
+      var p = nodePos[l][j], av = S.last ? S.last.sample.a[l][j] : 0;
+      var norm = act === 'sigmoid' || l === L - 1 ? Math.min(1, Math.max(0, av)) : Math.max(-1, Math.min(1, av));
+      var r = 13 + Math.abs(norm) * 5;
+      c.beginPath(); c.arc(p.x, p.y, r, 0, Math.PI * 2);
+      c.fillStyle = norm >= 0 ? 'rgba(55,138,221,' + (0.22 + Math.abs(norm) * 0.7).toFixed(3) + ')'
+                              : 'rgba(226,75,74,' + (0.22 + Math.abs(norm) * 0.7).toFixed(3) + ')';
+      c.fill();
+      c.strokeStyle = 'rgba(230,232,238,0.45)'; c.lineWidth = 1; c.stroke();
+      c.fillStyle = '#e6e8ee'; c.font = '10px ui-monospace,Consolas,monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(av.toFixed(2), p.x, p.y);
+    }
+    c.fillStyle = '#8b90a0'; c.font = '11px -apple-system,"PingFang SC",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top';
+    var name = l === 0 ? '输入层' : (l === L - 1 ? '输出层' : '隐藏层 ' + l);
+    c.fillText(name, nodePos[l][0].x, d.h - 18);
+  }
+}
+
+/* ---------- 损失曲线 ---------- */
+function drawLoss(){
+  var d = fit(CV.loss, ctx.loss), c = ctx.loss, h = S.lossHist;
+  c.clearRect(0, 0, d.w, d.h);
+  if(h.length < 2) return;
+  var max = Math.max.apply(null, h.slice(-300)), min = Math.min.apply(null, h.slice(-300));
+  if(max - min < 1e-6) max = min + 1e-6;
+  var n = h.length, start = Math.max(0, n - 300);
+  c.beginPath();
+  for(var i = start; i < n; i++){
+    var x = (i - start) / Math.max(1, n - 1 - start) * (d.w - 8) + 4;
+    var y = d.h - 8 - (h[i] - min) / (max - min) * (d.h - 20);
+    i === start ? c.moveTo(x, y) : c.lineTo(x, y);
+  }
+  c.strokeStyle = '#EF9F27'; c.lineWidth = 1.6; c.stroke();
+  c.lineTo(d.w - 4, d.h - 4); c.lineTo(4, d.h - 4); c.closePath();
+  c.fillStyle = 'rgba(239,159,39,0.10)'; c.fill();
+  c.fillStyle = '#8b90a0'; c.font = '10px ui-monospace,Consolas,monospace'; c.textAlign = 'left'; c.textBaseline = 'top';
+  c.fillText('最高 ' + max.toFixed(3), 6, 4);
+  c.textBaseline = 'bottom'; c.fillText('最低 ' + min.toFixed(3), 6, d.h - 4);
+}
+
+/* ---------- 决策边界 ---------- */
+function drawBound(){
+  var d = fit(CV.bound, ctx.bound), c = ctx.bound, N = 44;
+  c.clearRect(0, 0, d.w, d.h);
+  var size = Math.min(d.w, d.h) - 8, ox = (d.w - size) / 2, oy = (d.h - size) / 2, cell = size / N;
+  for(var gy = 0; gy < N; gy++){
+    for(var gx = 0; gx < N; gx++){
+      var x = (gx + 0.5) / N * 2 - 1, y = 1 - (gy + 0.5) / N * 2;
+      var p = predict(S.net, [x, y]);
+      var inten = Math.min(1, Math.abs(p - 0.5) * 2.2);
+      c.fillStyle = p >= 0.5 ? 'rgba(55,138,221,' + (0.06 + inten * 0.5).toFixed(3) + ')'
+                             : 'rgba(226,75,74,' + (0.06 + inten * 0.5).toFixed(3) + ')';
+      c.fillRect(ox + gx * cell, oy + gy * cell, cell + 0.6, cell + 0.6);
+    }
+  }
+  c.strokeStyle = 'rgba(230,232,238,0.18)'; c.lineWidth = 0.5;
+  c.strokeRect(ox, oy, size, size);
+  for(var k = 0; k < S.data.X.length; k++){
+    var px = ox + (S.data.X[k][0] + 1) / 2 * size, py = oy + (1 - (S.data.X[k][1] + 1) / 2) * size;
+    c.beginPath(); c.arc(px, py, 2.6, 0, Math.PI * 2);
+    c.fillStyle = S.data.Y[k] ? '#85B7EB' : '#F09595'; c.fill();
+    c.strokeStyle = 'rgba(12,14,20,0.85)'; c.lineWidth = 0.8; c.stroke();
+  }
+}
+
+/* ---------- 数值展开面板 ---------- */
+function renderMath(){
+  var el = document.getElementById('math');
+  if(!S.last){ el.innerHTML = '等待训练…'; return; }
+  var s = S.last.sample;
+  if(S.pick){
+    var l = S.pick.l, j = S.pick.j, i = S.pick.i;
+    var w = S.net.W[l][j][i], g = S.last.gW[l][j][i], lr = lrValue();
+    var ain = s.a[l-1][i], z = s.z[l][j], a = s.a[l][j], dl = s.delta[l][j];
+    el.innerHTML =
+      '<b>选中连线：第 ' + l + ' 层 · 神经元 ' + j + ' ← 输入 ' + i + '</b><br>' +
+      '<span class="k">前向</span>　a<sub>输入</sub> = ' + ain.toFixed(4) +
+      '　→　w·a = ' + (w * ain).toFixed(4) +
+      '　→　z = Σw·a + b = ' + z.toFixed(4) +
+      '　→　a = ' + S.net.actName + '(z) = ' + a.toFixed(4) + '<br>' +
+      '<span class="o">反向</span>　δ = ∂L/∂z = ' + dl.toFixed(4) +
+      '　→　∂L/∂w = δ · a<sub>输入</sub> = ' + g.toFixed(5) + '<br>' +
+      '<span class="g">更新</span>　w<sub>新</sub> = w − η · ∂L/∂w = ' + w.toFixed(4) +
+      ' − ' + lr.toFixed(2) + ' × ' + g.toFixed(5) + ' = <b>' + (w - lr * g).toFixed(4) + '</b>' +
+      (Math.abs(g) < 1e-4 ? '　<span class="r">梯度几乎为 0，这条边几乎不学了</span>' : '');
+    return;
+  }
+  var L = S.net.sizes.length;
+  el.innerHTML =
+    '<b>样本 #0</b>　x = (' + s.x[0].toFixed(3) + ', ' + s.x[1].toFixed(3) + ')　真实标签 y = ' + s.y + '<br>' +
+    '<span class="k">前向</span>　z₁ = W₁·x + b₁ = ' + s.z[1][0].toFixed(4) +
+    '　→　a₁ = ' + S.net.actName + '(z₁) = ' + s.a[1][0].toFixed(4) + '<br>' +
+    '<span class="k">前向</span>　输出 z = ' + s.z[L-1][0].toFixed(4) +
+    '　→　p = sigmoid(z) = <b>' + s.p.toFixed(4) + '</b><br>' +
+    '<span class="r">损失</span>　L = −[y·log p + (1−y)·log(1−p)] = ' + S.last.loss.toFixed(4) + '<br>' +
+    '<span class="o">反向</span>　δ<sub>输出</sub> = p − y = ' + s.delta[L-1][0].toFixed(4) +
+    '　→　δ₁ = (W₂ᵀ·δ<sub>输出</sub>) ⊙ ' + S.net.actName + '′(z₁) = ' + s.delta[1][0].toFixed(4) + '<br>' +
+    '<span class="g">更新</span>　∂L/∂W₁[0][0] = ' + S.last.gW[1][0][0].toFixed(5) +
+    '　η = ' + lrValue().toFixed(2) +
+    '　→　W₁[0][0] : <b>' + S.net.W[1][0][0].toFixed(4) + '</b>';
+}
+
+function renderPhase(){
+  var el = document.getElementById('phase');
+  if(!S.last){ el.innerHTML = '点击「播放」开始训练，或用「单步」逐帧观察一次完整的正向 + 反向传播。'; return; }
+  var t = (performance.now() - S.animStart) / Math.max(240, stepDelay());
+  var txt;
+  if(t < 0.75) txt = '<b>① 前向传播</b>　激活值从输入层流向输出层，蓝色脉冲代表 a = σ(W·a + b) 逐步算出。';
+  else if(t < 0.9) txt = '<b>② 计算损失</b>　p = ' + S.last.sample.p.toFixed(4) + '，与真实标签 ' + S.last.sample.y + ' 对比得到 L = ' + S.last.loss.toFixed(4) + '。';
+  else if(t < 1.65) txt = '<b>③ 反向传播</b>　橙色脉冲倒流：δ<sub>输出</sub> = p − y，逐层乘以 Wᵀ 和激活函数导数，算出每条边的 ∂L/∂w。';
+  else txt = '<b>④ 更新权重</b>　w ← w − η·∂L/∂w（η = ' + lrValue().toFixed(2) + '），梯度范数 ' + S.last.gnorm.toFixed(3) + '。';
+  el.innerHTML = txt;
+}
+
+function drawAll(){ drawNet(); drawLoss(); drawBound(); }
+function loop(){ drawNet(); renderPhase(); requestAnimationFrame(loop); }
+
+/* ---------- 交互 ---------- */
+document.getElementById('play').onclick = function(){
+  var b = this;
+  if(S.playing){ clearInterval(S.timer); S.playing = false; b.textContent = '播放'; b.classList.add('primary'); return; }
+  S.playing = true; b.textContent = '暂停'; b.classList.remove('primary');
+  S.timer = setInterval(doStep, stepDelay());
+};
+document.getElementById('speed').oninput = function(){
+  document.getElementById('spv').textContent = ['很慢','慢','中','快','极快'][this.value - 1];
+  if(S.playing){ clearInterval(S.timer); S.timer = setInterval(doStep, stepDelay()); }
+};
+document.getElementById('lr').oninput = function(){ document.getElementById('lrv').textContent = lrValue().toFixed(2); renderMath(); };
+document.getElementById('step').onclick = function(){ if(S.playing) document.getElementById('play').onclick.call(document.getElementById('play')); doStep(); };
+document.getElementById('reset').onclick = function(){ build(); };
+document.getElementById('view').onclick = function(){
+  S.view = S.view === 'weight' ? 'grad' : 'weight';
+  this.textContent = S.view === 'grad' ? '权重视图' : '梯度视图';
+  this.classList.toggle('on', S.view === 'grad');
+  document.getElementById('viewTip').textContent = '当前：' + (S.view === 'grad' ? '梯度视图（橙色深浅 = |∂L/∂w|）' : '权重视图');
+  drawNet();
+};
+['ds','arch','act'].forEach(function(id){ document.getElementById(id).onchange = build; });
+
+CV.net.addEventListener('mousemove', function(e){
+  var r = CV.net.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  var best = null, bd = 9;
+  for(var l = 1; l < S.net.sizes.length; l++)
+    for(var j = 0; j < S.net.sizes[l]; j++)
+      for(var i = 0; i < S.net.sizes[l-1]; i++){
+        var p0 = nodePos[l-1][i], p1 = nodePos[l][j];
+        var vx = p1.x - p0.x, vy = p1.y - p0.y, len2 = vx*vx + vy*vy || 1;
+        var t = ((mx - p0.x) * vx + (my - p0.y) * vy) / len2;
+        t = Math.max(0, Math.min(1, t));
+        var dx = p0.x + vx * t - mx, dy = p0.y + vy * t - my, dist = Math.sqrt(dx*dx + dy*dy);
+        if(dist < bd){ bd = dist; best = { l:l, j:j, i:i }; }
+      }
+  S.hover = best;
+  CV.net.style.cursor = best ? 'pointer' : 'default';
+});
+CV.net.addEventListener('click', function(){ S.pick = S.hover; renderMath(); drawNet(); });
+window.addEventListener('resize', drawAll);
+
+build();
+loop();
+</script>
+</body>
+</html>
