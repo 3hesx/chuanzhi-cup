@@ -128,7 +128,7 @@
       <option value="relu">ReLU</option>
       <option value="sigmoid">Sigmoid</option>
     </select>
-    <label>学习率 <b id="lrv" style="color:var(--text)">0.50</b></label>
+    <label>学习率 <b id="lrv" style="color:var(--text)">0.50</b><span id="lrTip" style="color:var(--muted);font-weight:400"></span></label>
     <input type="range" id="lr" min="0.01" max="3" step="0.01" value="0.5">
     <label>训练速度 <b id="spv" style="color:var(--text)">中</b></label>
     <input type="range" id="speed" min="1" max="5" step="1" value="3">
@@ -397,7 +397,7 @@ function renderSuggest(){
 function onDataOrActChange(){
   var p = PRESETS[presetKey()];
   if(p && !p.warn){
-    if(!S.userLr){ document.getElementById('lr').value = p.lr; document.getElementById('lrv').textContent = p.lr.toFixed(2); }
+    if(!S.userLr) setLr(p.lr);
     if(!S.userArch){ document.getElementById('arch').value = p.arch; }
   }
   build();
@@ -407,8 +407,7 @@ function applyPresetNow(){
   var p = PRESETS[presetKey()];
   if(!p || p.warn) return;
   S.userLr = false; S.userArch = false;
-  document.getElementById('lr').value = p.lr;
-  document.getElementById('lrv').textContent = p.lr.toFixed(2);
+  setLr(p.lr);
   document.getElementById('arch').value = p.arch;
   build();
 }
@@ -438,6 +437,33 @@ function build(){
 }
 
 function lrValue(){ return parseFloat(document.getElementById('lr').value); }
+
+/* ---------- 学习率滑块的取值与显示（修复 R3） ----------
+   原生 input[type=range] 会把超出 [min,max] 的 value 静默钳制。原先 max=3：
+   实验卡载入 η=20 的结果后，滑块被钳到 3，标签却仍按 20 渲染，
+   于是「显示的 η / 滑块位置 / 下一步真正用到的 η」三者互相矛盾。
+   对策两条，缺一不可：
+   1) setLr(v) 先把 max 抬到不小于 v，再写 value —— 让常用区间外的 η 也能落位；
+      常用预设（≤3）会把 max 收回 3，保持 0.01 的拖动精度。
+   2) 标签一律回读 DOM 的真实 value 后再渲染 —— 万一将来还有值被浏览器钳制，
+      显示出来的也一定是真值，绝不会出现「标签 20、实际训练 3」。 */
+var LR_FINE_MAX = 3;
+function syncLrLabel(){
+  var el = document.getElementById('lr'), v = parseFloat(el.value);
+  if(!isFinite(v)) return;
+  document.getElementById('lrv').textContent = v.toFixed(2);
+  var tip = document.getElementById('lrTip'), mx = parseFloat(el.max);
+  if(tip) tip.textContent = (isFinite(mx) && mx > LR_FINE_MAX)
+    ? '（滑块上限已临时扩展到 ' + mx + '，套用常用预设后会回到 ' + LR_FINE_MAX + '）' : '';
+}
+function setLr(v){
+  var el = document.getElementById('lr');
+  if(!isFinite(v)) return lrValue();
+  el.max = Math.max(LR_FINE_MAX, Math.ceil(v * 100) / 100);   /* 先抬上限，再写值 */
+  el.value = v;
+  syncLrLabel();                                              /* 标签回读真实值 */
+  return lrValue();
+}
 function stepDelay(){ return [700, 420, 240, 130, 60][parseInt(document.getElementById('speed').value, 10) - 1]; }
 
 function doStep(single){
@@ -745,7 +771,7 @@ document.getElementById('speed').oninput = function(){
 };
 document.getElementById('lr').oninput = function(){
   S.userLr = true;
-  document.getElementById('lrv').textContent = lrValue().toFixed(2);
+  syncLrLabel();            /* 标签永远来自滑块的真实值 */
   renderSuggest(); renderMath();
 };
 document.getElementById('step').onclick = function(){ if(S.playing) document.getElementById('play').onclick.call(document.getElementById('play')); doStep(true); };
@@ -837,8 +863,7 @@ function applyRes(res){
   document.getElementById('ds').value   = res.cfg.ds;
   document.getElementById('arch').value = res.cfg.arch;
   document.getElementById('act').value  = res.cfg.act;
-  document.getElementById('lr').value   = res.cfg.lr;
-  document.getElementById('lrv').textContent = res.cfg.lr.toFixed(2);
+  setLr(res.cfg.lr);
   S.net = res.net; S.data = res.data;
   S.lossHist = res.hist.slice(-4000); S.step = res.steps; S.last = res.last;
   S.pick = null; S.hover = null;
@@ -858,7 +883,7 @@ function setCfg(o){
   if(o.ds)   document.getElementById('ds').value = o.ds;
   if(o.arch && !S.userArch) document.getElementById('arch').value = o.arch;
   if(o.act)  document.getElementById('act').value = o.act;
-  if(o.lr != null && !S.userLr){ document.getElementById('lr').value = o.lr; document.getElementById('lrv').textContent = o.lr.toFixed(2); }
+  if(o.lr != null && !S.userLr) setLr(o.lr);
   if(o.speed) document.getElementById('speed').value = o.speed;
 }
 function setSpeed(v){ document.getElementById('speed').value = v; document.getElementById('speed').oninput(); }
@@ -1306,6 +1331,8 @@ window.__BP = { S: S, TM: TM, build: build, doStep: doStep, stepDelay: stepDelay
                 onDataOrActChange: onDataOrActChange,
                 /* 学习率语义（修复 R2） */
                 lrValue: lrValue, stepLr: stepLr, renderMath: renderMath,
+                /* 学习率滑块（修复 R3） */
+                setLr: setLr, syncLrLabel: syncLrLabel, LR_FINE_MAX: LR_FINE_MAX,
                 /* 教学模式（V1.1） */
                 TEACH: TEACH, CARDS: CARDS, teachEnter: teachEnter, teachExit: teachExit,
                 teachGo: teachGo, renderTeach: renderTeach, renderTeachLive: renderTeachLive,
@@ -1313,6 +1340,7 @@ window.__BP = { S: S, TM: TM, build: build, doStep: doStep, stepDelay: stepDelay
                 applyRes: applyRes, uiCfg: uiCfg, setView: setView, trainFresh: trainFresh,
                 runLrDemo: runLrDemo, setDsTeach: setDsTeach };
 
+syncLrLabel();   /* 启动时也以滑块的真实值为准渲染标签 */
 build();
 loop();
 </script>

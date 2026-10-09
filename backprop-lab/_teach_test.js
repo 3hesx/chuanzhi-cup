@@ -296,6 +296,41 @@ console.log('\n===== T8：实验卡真实运行并给出两组对比 =====');
   BP.teachExit();
 }
 
+console.log('\n===== T9：学习率滑块 / 标签 / 实际训练参数必须一致（R3） =====');
+{
+  BP.teachEnter();
+  BP.cardRun(0);                                  /* 第 1 张卡：实验组 η=20 */
+  /* 载入 η=20 的实验结果：滑块不能被静默钳制，标签也不能与滑块脱节 */
+  BP.applyRes(TM.cardState[0].res.exp);
+  ok(BP.lrValue() === 20, `载入 η=20 后滑块真实值为 ${BP.lrValue()}（不得被 max=3 钳成 3）`);
+  ok(parseFloat(els.lr.value) === BP.lrValue(), '滑块 DOM 值 = 读数函数取到的值');
+  ok(els.lrv.textContent === '20.00', `标签与滑块一致（${els.lrv.textContent}）`);
+  ok(parseFloat(els.lr.max) >= 20, `滑块上限已扩展到 ${els.lr.max}，20 不会掉出范围`);
+  ok(/上限已临时扩展/.test(els.lrTip.textContent || ''), '界面如实提示「上限已临时扩展」');
+  /* 下一步训练必须真的用 20 —— 显示的、滑块的、用到的三者一致 */
+  BP.doStep(false);
+  ok(S.last.lr === 20, `单步训练实际使用 η=${S.last.lr}，与界面显示一致`);
+  /* 常用值与边界值逐一核对：标签 = 滑块真实值 = 这一步真正用到的 η */
+  for(const v of [0.01, 0.05, 0.5, 2, 20]){
+    BP.setLr(v);
+    ok(BP.lrValue() === v, `setLr(${v})：滑块真实值 ${BP.lrValue()}`);
+    ok(els.lrv.textContent === v.toFixed(2), `setLr(${v})：标签 ${els.lrv.textContent}`);
+    BP.build();
+    BP.doStep(true);
+    ok(S.last.lr === v, `η=${v}：这一步真的用了 η=${S.last.lr}（不是别的数）`);
+  }
+  /* 套用常用 η 后，上限收回 3，保证常用区间仍是 0.01 的拖动精度 */
+  BP.setLr(0.5);
+  ok(parseFloat(els.lr.max) === BP.LR_FINE_MAX, `常用 η 下上限回到 ${BP.LR_FINE_MAX}（实测 ${els.lr.max}）`);
+  ok((els.lrTip.textContent || '') === '', '上限回到常规值后不再显示扩展提示');
+  /* η=20 的实验卡必须真实运行（不是写死的展示） */
+  const st = TM.cardState[0];
+  ok(st.res.exp.cfg.lr === 20 && st.res.exp.steps === 200, 'η=20 的实验组真实跑了 200 步');
+  ok(st.res.exp.loss1 > st.res.base.loss1,
+     `η=20 结果确实比 η=0.5 差（基线 ${st.res.base.loss1.toFixed(4)} → 实验组 ${st.res.exp.loss1.toFixed(4)}）`);
+  BP.teachExit();
+}
+
 console.log('\n===== 汇总 =====');
 console.log(`通过 ${pass} 项，失败 ${fail} 项`);
 console.log('说明：本测试在 Node + 最小 DOM 桩下执行，校验的是教学流程状态、公式与模型数值的一致性，');
