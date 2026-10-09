@@ -386,7 +386,13 @@ console.log('\n===== T11：实验卡结论必须来自本次真实运行 + 定�
   ok(/混沌/.test(h1), '卡片 1 如实说明 η=20 已进入混沌区');
   ok(!/损失 3\.89 \/ 准确率 46\.5%/.test(h1), '卡片 1 不再写死「损失 3.89 / 准确率 46.5%」');
   ok(/不是写死的结论/.test(h1), '卡片 1 明确说明数字不是写死的结论');
-  /* 第 4 幕文案同样不得依赖未经验证的固定数字 */
+  /* 其余五张卡是否也有跨环境敏感性：已实测的只有「双螺旋 1000 步」这一组 */
+  BP.cardRun(4);
+  {
+    const st = TM.cardState[4];
+    const w5 = typeof CARDS[4].why === 'function' ? CARDS[4].why(st.res.base, st.res.exp) : CARDS[4].why;
+    ok(/敏感/.test(w5), '卡片 5（双螺旋 1000 步）如实说明该配置对浮点细节敏感（Node/Edge 末值不同）');
+  }
   BP.teachGo(3);
   const t = strip(els.teachCard.innerHTML);
   ok(/30 个随机种子/.test(t), '第 4 幕引用的是 30 个随机种子的统计口径');

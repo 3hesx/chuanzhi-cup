@@ -1310,7 +1310,9 @@ var CARDS = [
              cfgText(b.cfg) + ' 准确率 ' + (b.acc1 * 100).toFixed(1) + '% / 损失 ' + b.loss1.toFixed(4) +
              '，' + cfgText(e.cfg) + ' 只有 ' + (e.acc1 * 100).toFixed(1) + '% / ' + e.loss1.toFixed(4) + '。' +
              '结论是定性的：数据集变难 → 同样的容量和步数会明显学不好，必须同时加容量和步数' +
-             '（换成 2-12-12-1 + 3000 步，30 个随机种子实测 30/30 达到 90%）。';
+             '（换成 2-12-12-1 + 3000 步，30 个随机种子实测 30/30 达到 90%）。' +
+             '另外提醒：这一组要跑 1000 步，属于对浮点细节较敏感的配置 —— 同一份代码在 Node 22 与 Edge 154 下' +
+             '实测末值就不一样（损失 0.3620 / 0.3601，准确率 85.6% / 83.1%），所以同样只记定性结论。';
     } },
   { q:'如果去掉所有偏置项，会发生什么？',
     opts:['没影响，偏置可有可无','决策边界被迫过原点附近，可平移的边界学不出来，拟合更吃力','训练速度会更快'],
@@ -1413,6 +1415,8 @@ window.__BP = { S: S, TM: TM, build: build, doStep: doStep, stepDelay: stepDelay
                 lrValue: lrValue, stepLr: stepLr, renderMath: renderMath,
                 /* 学习率滑块（修复 R3） */
                 setLr: setLr, syncLrLabel: syncLrLabel, LR_FINE_MAX: LR_FINE_MAX,
+                /* 供真实浏览器验收做坐标级命中测试 */
+                nodePos: function(){ return nodePos; },
                 /* 教学模式（V1.1） */
                 TEACH: TEACH, CARDS: CARDS, teachEnter: teachEnter, teachExit: teachExit,
                 teachGo: teachGo, renderTeach: renderTeach, renderTeachLive: renderTeachLive,
