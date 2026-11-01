@@ -1,0 +1,9 @@
+# 视频与大体积中间产物不入库（可由原始素材 + _work 脚本完整复现）
+# 交付给评委的是文件本身，仓库只保留可复现的脚本与文档。
+
+*.mp4
+_work/seg*.mp4
+_work/wav/
+_work/models/
+_work/frames/
+_work/sub.srt
