@@ -7,8 +7,43 @@
 【0.1 打开终端】
   推荐 Windows Terminal（开始菜单搜 "Terminal"）；没有就用 PowerShell。
 
+  ★ 怎么找 PowerShell：按 Win 键 → 直接打字 "powershell" → 回车。
+    打开后是一个深蓝色的窗口，最后一行是提示符，形如：
+
+        PS {{HOME}}>
+
+    光标在 > 后面闪 —— 就在这里打字。不是"运行"对话框，也不是浏览器地址栏。
+
 【0.2 切换到项目目录】
   cd {{REPO}}\backprop-lab
+
+  ★ cd 是"切换文件夹"，必须先进到这个目录。
+
+  ★ 执行后提示符会变成：
+        PS {{REPO}}\backprop-lab>
+    看到这一行，说明位置对了。**看提示符就能判断，不用试。**
+
+  ┌────────────────────────────────────────────────────────────┐
+  │ 实测踩过的坑：提示符还是 PS C:\WINDOWS\system32> 就直接跑    │
+  │ node _gradcheck.js，报错原文如下（2026-11-08 实测复现）：    │
+  │                                                            │
+  │   Error: Cannot find module 'C:\WINDOWS\system32\_gradcheck.js'
+  │   code: 'MODULE_NOT_FOUND'                                 │
+  │                                                            │
+  │ 看路径：它去找 C:\WINDOWS\system32\_gradcheck.js —— 说明      │
+  │ 你在系统目录，不是在项目目录。补上 cd 就好，脚本本身没问题。  │
+  └────────────────────────────────────────────────────────────┘
+
+  ★ 为什么会出现 PS C:\WINDOWS\system32>：以**管理员身份**运行 PowerShell
+    时（右键 → 以管理员身份运行），起点就是 system32。普通方式打开一般
+    落在 {{HOME}}>。看到 system32 说明开的是管理员窗口——不影响使用，
+    只是必须先 cd。
+
+  ★ 最省事的做法（强烈推荐，避免手打长路径出错）：
+    1. 打开文件资源管理器，进到 backprop-lab 文件夹
+    2. 点一下顶部地址栏（把 C:\... 路径选中）
+    3. 输入 powershell 回车
+    → 终端直接在 backprop-lab 目录打开，跳过 cd 这一步
 
 【0.3 ★ 修复中文乱码（必做，否则录出来全是乱码）】
   在 PowerShell 里执行这一句：

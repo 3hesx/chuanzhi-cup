@@ -17,3 +17,27 @@ desktop.ini
 
 # 依赖目录（目前没有依赖；若将来装 npm 包，不应把 node_modules 提交进仓库）
 node_modules/
+
+# ---- 体积大 / 可再生的产物（2026-11-10 补充）----
+# 演示视频成片（40MB）已按要求上传视频平台，仓库不再存一份
+deliver-参赛交付包/演示视频/
+deliver-参赛交付包/_work/
+
+# 视频后期的转码片段、抽帧、ASR 模型与音频中间文件，全部可由脚本再生；
+# _work 下的 .py 是处理流程本身，保留入库
+deliver-视频后期/_work/*
+!deliver-视频后期/_work/*.py
+deliver-视频后期/*.mp4
+deliver-视频后期/*.wav
+
+# 教学PPT 成品（26MB，答辩用，非代码）
+deliver-教学PPT/
+
+# AI 模型权重与缓存
+*.bin
+*.pt
+__pycache__/
+
+# 临时审查目录
+_review_tmp/
+_ai_records_review/
