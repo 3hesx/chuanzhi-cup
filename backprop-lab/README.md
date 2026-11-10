@@ -43,18 +43,19 @@ HTML_PATH=
 
 | 步骤     | 命令 / 操作                                                                                                                                        | 本次实测耗时 |
 | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| ① 拿到代码 | `git clone git@gitee.com:dev-3hesx/chuanzhi-cup.git`（SSH）或 `git clone https://gitee.com/dev-3hesx/chuanzhi-cup.git`（HTTPS）；也可直接打开 `index.html` | < 1 分钟 |
+| ① 拿到代码 | `git clone https://gitee.com/dev-3hesx/chuanzhi-cup.git`（公开仓库，无需登录）；也可直接打开 `index.html` | < 1 分钟 |
+| ② 跑起来 | 双击 `index.html`，点「播放」看 XOR 收敛 | < 1 分钟 |
+| ③ 冒烟测试 | `node _smoke_test.js` | 约 **10 秒** |
+| ④ 回归测试 | `node _regression_test.js` → 79 项通过 | 约 **1 秒** |
+| ⑤ 预设测试 | `node _preset_test.js` → 39 项通过 | 约 **3.2 分钟** |
+| ⑥ 教学测试 | `node _teach_test.js` → 166 项通过 | 约 **8 秒** |
+| ⑦ 真实浏览器验收 | `node _browser_test.js` → 66 项通过 | 约 **15 秒** |
+| ⑧ 计算-显示一致性复现 | `node _consistency_test.js` → 14 项断言通过 | 约 **3 秒** |
 
-> **关于仓库可见性**：该仓库 2026-10-13 时为**私有**；**2026-11-10 已把本地提交全部推送至远端**（`origin/master` 与本地一致）。私有状态下，SSH 克隆除配置公钥外还要求该 Gitee 账号拥有仓库访问权限，HTTPS 克隆同样需要登录并获得权限，未获授权时 `git clone` 会被拒绝。  
-> 若只是本地复现，直接用 `git clone` 不到也没关系——**双击 `index.html` 即可完整运行**，本作品的运行时零依赖。  
-> 若需交由评审或他人复现，须先按赛事要求把仓库设为 Public 或为其开通访问权限。本节的说明文字不改变仓库可见性。  
-> | ② 跑起来 | 双击 `index.html`，点「播放」看 XOR 收敛 | < 1 分钟 |  
-> | ③ 冒烟测试 | `node _smoke_test.js` | 约 **10 秒** |  
-> | ④ 回归测试 | `node _regression_test.js` → 79 项通过 | 约 **1 秒** |  
-> | ⑤ 预设测试 | `node _preset_test.js` → 39 项通过 | 约 **3.2 分钟** |  
-> | ⑥ 教学测试 | `node _teach_test.js` → 166 项通过 | 约 **8 秒** |  
-> | ⑦ 真实浏览器验收 | `node _browser_test.js` → 66 项通过 | 约 **15 秒** |  
-> | ⑧ 计算-显示一致性复现 | `node _consistency_test.js` → 14 项断言通过 | 约 **3 秒** |
+> **关于仓库可见性**：该仓库已设为**公开（Public）**。2026-11-10 实测：不带任何凭据的匿名 HTTPS 克隆成功
+> （`GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/false git -c credential.helper= clone https://gitee.com/dev-3hesx/chuanzhi-cup.git` 退出码 0），
+> 且 Gitee 公开 API `GET /api/v5/repos/dev-3hesx/chuanzhi-cup` 返回 `"private": false`。评审无需账号或公钥即可 clone。
+> 若 `git clone` 因网络原因失败也不影响复现——**双击 `index.html` 即可完整运行**，本作品运行时零依赖。
 
 本次环境下③–⑦五项测试合计约 **3.8 分钟**（其中⑤预设测试占大头）；⑧一致性复现约 3 秒，可按需加跑。  
 若只做 ①②③，测试部分（③）仅需约 10 秒，加上取代码与打开页面，整体约 2 分钟即可验证「能跑且数学正确」。  
@@ -148,12 +149,11 @@ xor    + tanh    2-6-6-6-1  lr 0.5   3000 步   loss 0.7114 → 0.0004   准确�
 - `../docs/09-网页底层原理学习手册.md` —— 按「网页如何运行 → 内部结构 → 数学原理 → 数学如何变成代码 → 完整调用链」五层逐层讲解，  
   每个结论都标注了 `index.html` 的真实函数名与行号。
 - `../docs/10-学习进度记录.md` —— 各章学习状态、自测题与卡点记录。
-- **代码仓库**：Gitee `git@gitee.com:dev-3hesx/chuanzhi-cup.git`（分支 `master`）。  
+- **代码仓库**：Gitee <https://gitee.com/dev-3hesx/chuanzhi-cup>（HTTPS 克隆：`https://gitee.com/dev-3hesx/chuanzhi-cup.git`；SSH：`git@gitee.com:dev-3hesx/chuanzhi-cup.git`；分支 `master`）。  
   当前状态（**2026-11-10 实测**：`git rev-list --count HEAD` / `git rev-list --count origin/master`）：**本地与远端提交数一致，已全部同步（领先 0）**。  
   该数字会随本地提交继续变化，以命令实际输出为准；本行只说明检查当时的状态。  
-  赛事要求「托管平台 GitHub / Gitee（**须设为 Public 或提供评审访问权限**）」，  
-  该仓库当前为**私有**（来源：本人 2026-10-13 告知，尚未登录 Gitee 独立核实），需在省赛提交前改为公开或提供评审权限。  
-  本节的说明文字**不改变仓库可见性**。
+  赛事要求「托管平台 GitHub / Gitee（**须设为 Public 或提供评审访问权限**）」：该仓库**已设为公开**，
+  2026-11-10 以无凭据方式实测——Gitee 公开 API 返回 `"private": false`，匿名 HTTPS 克隆成功（退出码 0），评审无需账号或公钥即可获取源码。
 - **参赛组别**：广东东软学院（非 985/211）→ **推断属 B 组**（**此为我方推断，非官方认定**）。  
   待确认条件：① 本人学历层次（本科 / 高职高专）；② 组别适用规则的官方原文。  
   依据见 `../docs/08-赛事规则原文摘录.md` §二（规则条款原文，【书面】）与  

@@ -209,6 +209,9 @@ add_table(doc,
            ["代码规模", "index.html 共 1432 行；另有 7 个自动化测试脚本"],
            ["技术栈", "原生 JavaScript（ES6+）、Canvas 2D、Web 标准 DOM API"],
            ["测试规模", "四组自动化测试合计 350 项 + 梯度数值校验 631 项，全部 0 失败"],
+           ["代码仓库", "Gitee（公开仓库，无需登录即可克隆）\n"
+                        "https://gitee.com/dev-3hesx/chuanzhi-cup\n"
+                        "git clone https://gitee.com/dev-3hesx/chuanzhi-cup.git"],
            ["演示视频", "7 分 35 秒，1920×1080，含 AI 协同过程复现\n"
                         "哔哩哔哩：https://www.bilibili.com/video/BV1W8Wb6UEhh/\n"
                         "短链：https://b23.tv/V9pSM3O"]],
@@ -271,7 +274,7 @@ add_table(doc,
            ["自动化测试脚本", "7 个（冒烟 / 回归 / 预设 / 教学 / 浏览器 / 一致性 / 梯度校验）", "_*.js"],
            ["四组主测试通过项", "350 项（79 + 39 + 166 + 66），0 失败", "2026 年实跑"],
            ["梯度数值校验", "631 项，最大绝对误差 3.780813e-11", "_gradcheck.js 实跑"],
-           ["Git 提交", "41 个（逐功能推进，非一次性提交）", "git rev-list --count HEAD"]],
+           ["Git 提交", "43 个（逐功能推进，非一次性提交）", "git rev-list --count HEAD"]],
           widths=[2.9, 7.0, 5.7])
 
 
@@ -476,7 +479,10 @@ body(doc, "本作品是专为本次「传智杯 AI 创新应用挑战赛」方�
           "开发起点为 2026 年 10 月 9 日，此前不存在任何可参赛的版本。")
 
 h2(doc, "6.3 提交前状态说明")
-body(doc, "为便于评审核实，如实说明以下两点：")
+body(doc, "为便于评审核实，如实说明以下三点：")
+bullet(doc, "代码仓库地址：https://gitee.com/dev-3hesx/chuanzhi-cup（HTTPS 克隆 "
+            "https://gitee.com/dev-3hesx/chuanzhi-cup.git，分支 master）。仓库已设为公开，"
+            "评审无需账号或公钥即可获取全部源码与提交历史。")
 bullet(doc, "仓库演进记录完整：截至 2026-11-10 共 43 个提交，按功能模块逐次推进，可通过 git log 逐条核对，不存在「一次性提交全部功能」的情况。")
 bullet(doc, "首个提交时 index.html 为 547 行，当前为 1432 行。教学模式、演示预设、浏览器验收等主体功能均在后续提交中落地。")
 

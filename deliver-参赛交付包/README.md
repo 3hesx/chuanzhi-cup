@@ -1,7 +1,8 @@
 # 反向传播可视化实验室 · 参赛交付包
 
 > 打包日期：**2026-11-09**（视频发布后最终校对）
-> 代码仓库累计 **40 余个提交**，逐功能推进（2026-11-10 已全部推送至 Gitee `origin/master`）
+> 代码仓库（**已公开，匿名可克隆**）：<https://gitee.com/dev-3hesx/chuanzhi-cup>
+> `git clone https://gitee.com/dev-3hesx/chuanzhi-cup.git`
 > 作品本体：**`作品/index.html`**（单文件、零依赖、可断网运行）
 
 ---
