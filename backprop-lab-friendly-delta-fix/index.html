@@ -1,0 +1,3004 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>反向传播可视化实验室 · Backprop Lab</title>
+<style>
+  :root{
+    --bg:#0f1117; --panel:#171a23; --panel2:#1d2130; --border:#2a2f3d;
+    --text:#e6e8ee; --muted:#8b90a0;
+    --blue:#378ADD; --red:#E24B4A; --orange:#EF9F27; --green:#1D9E75; --purple:#7F77DD;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:13px;line-height:1.6;padding:16px}
+  header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  h1{font-size:16px;font-weight:500}
+  header span{color:var(--muted);font-size:12px}
+  .badge{background:var(--panel2);border:0.5px solid var(--border);border-radius:999px;padding:2px 10px;font-size:11px;color:var(--muted)}
+  .grid{display:grid;grid-template-columns:210px minmax(0,1fr) 300px;gap:12px;align-items:start}
+  .card{background:var(--panel);border:0.5px solid var(--border);border-radius:12px;padding:12px 14px}
+  .card h2{font-size:13px;font-weight:500;margin-bottom:10px;color:var(--text)}
+  .card h2 em{font-style:normal;color:var(--muted);font-size:11px;font-weight:400;margin-left:6px}
+  label{display:block;color:var(--muted);font-size:11px;margin:10px 0 4px}
+  select,input[type=range]{width:100%}
+  select{background:var(--panel2);color:var(--text);border:0.5px solid var(--border);border-radius:8px;padding:6px 8px;font-size:12px}
+  input[type=range]{accent-color:var(--blue)}
+  .row{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}
+  button{flex:1;min-width:62px;background:var(--panel2);color:var(--text);border:0.5px solid var(--border);border-radius:8px;padding:7px 6px;font-size:12px;cursor:pointer;font-family:inherit}
+  button:hover{border-color:var(--border);background:#242938}
+  button.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+  button.on{background:var(--orange);border-color:var(--orange);color:#1a1204}
+  canvas{display:block;width:100%;border-radius:8px;background:#0c0e14}
+  .stat{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .stat div{background:var(--panel2);border-radius:8px;padding:8px 10px}
+  .stat span{display:block;color:var(--muted);font-size:11px}
+  .stat b{font-size:16px;font-weight:500;font-variant-numeric:tabular-nums}
+  #math{font-family:ui-monospace,"SFMono-Regular",Consolas,monospace;font-size:11.5px;line-height:1.9;color:var(--muted)}
+  #math b{color:var(--text);font-weight:500}
+  #math .k{color:var(--blue)}
+  #math .o{color:var(--orange)}
+  #math .g{color:var(--green)}
+  #math .r{color:var(--red)}
+  .phase{margin-top:10px;padding:8px 10px;background:var(--panel2);border-radius:8px;font-size:12px;color:var(--muted);min-height:34px}
+  .phase b{color:var(--orange);font-weight:500}
+  .legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px;font-size:11px;color:var(--muted)}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+  .suggest{margin-top:10px;padding:8px 10px;background:var(--panel2);border-radius:8px;font-size:11px;line-height:1.65;color:var(--muted)}
+  .suggest b{color:var(--text);font-weight:500}
+  .suggest .warn{color:var(--red)}
+  .hint{display:block;color:var(--muted);font-size:10px;font-weight:400;line-height:1.45;margin-top:2px}
+  .quickguide{background:var(--panel2);border:0.5px solid var(--border);border-radius:8px;padding:8px 10px;margin-top:8px;font-size:11px;color:var(--muted);line-height:1.65}
+  .quickguide b{display:block;color:var(--orange);font-weight:500;margin-bottom:3px}
+  .quickguide span{display:block}
+  footer{margin-top:12px;color:var(--muted);font-size:11px}
+  /* ---- 教学模式（V1.1 新增） ---- */
+  .modebar{display:flex;gap:6px;margin-left:auto}
+  .modebar button{flex:0 0 auto;min-width:96px}
+  .teach{display:none;background:var(--panel);border:0.5px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+  .teach.on{display:block}
+  .teach h3{font-size:14px;font-weight:500}
+  .teach h3 em{font-style:normal;color:var(--muted);font-size:11px;font-weight:400;margin-left:8px}
+  .teach-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .dots{display:flex;gap:6px;margin-left:auto}
+  .dots i{width:26px;height:5px;border-radius:3px;background:var(--panel2);display:inline-block}
+  .dots i.done{background:var(--green)}
+  .dots i.on{background:var(--orange)}
+  .tgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-top:10px}
+  .tsec{padding:8px 10px;background:var(--panel2);border-radius:8px;font-size:12px;line-height:1.75;color:var(--text)}
+  .tsec .t{color:var(--muted);font-size:11px;display:block;margin-bottom:2px}
+  .quiz{margin-top:10px;padding:10px 12px;border:0.5px solid var(--border);border-radius:8px;background:#151824}
+  .quiz .q{font-size:12.5px;margin-bottom:6px}
+  .opt{display:block;margin:5px 0;font-size:12px;cursor:pointer;line-height:1.5}
+  .opt input{margin-right:6px;vertical-align:1px;accent-color:var(--blue)}
+  .fb{margin-top:8px;font-size:12px;line-height:1.75;display:none;padding:8px 10px;border-radius:8px;background:var(--panel2)}
+  .fb.on{display:block}
+  .fb.ok{border-left:3px solid var(--green)}
+  .fb.no{border-left:3px solid var(--orange)}
+  .teach-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .teach-actions button{flex:0 0 auto;min-width:96px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;margin-top:10px}
+  .cbox{background:var(--panel2);border:0.5px solid var(--border);border-radius:8px;padding:10px 12px;font-size:12px;line-height:1.7}
+  .cbox h4{font-size:12.5px;font-weight:500;margin-bottom:4px}
+  table.cmp{width:100%;border-collapse:collapse;margin-top:6px;font-size:11.5px}
+  table.cmp th,table.cmp td{border-bottom:0.5px solid var(--border);padding:3px 6px;text-align:left;color:var(--text)}
+  table.cmp th{color:var(--muted);font-weight:400}
+  @media(max-width:1080px){.grid{grid-template-columns:1fr}}
+  /* ---- 新手引导实验（第三阶段，纯增量，沿用现有配色） ---- */
+  .guide{display:none;background:var(--panel);border:0.5px solid var(--orange);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+  .guide.on{display:block}
+  .guide-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .guide-top h3{font-size:14px;font-weight:500;color:var(--orange)}
+  .guide .badge{color:var(--orange);border-color:var(--orange)}
+  .gbody{margin-top:10px;font-size:12.5px;line-height:1.85;color:var(--text)}
+  .gbody b{color:var(--orange);font-weight:500}
+  .gbody .term{color:var(--blue)}
+  .gdata{margin-top:8px;padding:8px 10px;background:var(--panel2);border-radius:8px;font-size:12px;color:var(--muted)}
+  .gdata b{color:var(--green);font-weight:500}
+  .gaction{margin-top:10px}
+  .gaction button{flex:0 0 auto;min-width:130px}
+  .gnav{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+  .gnav button{flex:0 0 auto;min-width:110px}
+  .gnav button:disabled{opacity:.4;cursor:not-allowed}
+  .gtoast{margin-top:8px;padding:7px 10px;border-radius:8px;background:var(--panel2);border-left:3px solid var(--orange);font-size:12px;color:var(--text);display:none}
+  .gtoast.on{display:block}
+  .guide-hl{outline:2px solid var(--orange);outline-offset:2px;box-shadow:0 0 0 4px rgba(239,159,39,.18);border-radius:8px}
+  @keyframes gpulse{0%,100%{box-shadow:0 0 0 4px rgba(239,159,39,.18)}50%{box-shadow:0 0 0 8px rgba(239,159,39,.04)}}
+  .guide-hl{animation:gpulse 1.6s ease-in-out infinite}
+
+  /* ---- 第四阶段：探究式引导 UI（沿用现有配色，纯增量） ---- */
+  .gquestion{margin-top:9px;padding:8px 10px;background:var(--panel2);border-left:3px solid var(--blue);border-radius:6px;font-size:12.5px;color:var(--text)}
+  .gopts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .gopts button{flex:1 1 200px;min-height:34px;font-size:12px;line-height:1.5;text-align:left;padding:7px 10px}
+  .gopts button.sel{border-color:var(--orange);color:var(--orange);background:rgba(239,159,39,.1)}
+  .gpick{margin-top:7px;padding:7px 10px;border-radius:6px;background:rgba(239,159,39,.08);font-size:12px;color:var(--text);line-height:1.7}
+  .gmuted{color:var(--muted)}
+  .ganat{margin-top:2px}
+  .ganat div{padding:4px 0;border-bottom:0.5px solid var(--border);font-size:12px;line-height:1.7}
+  .ganat div:last-child{border-bottom:0}
+  .glabel{display:inline-block;min-width:150px;color:var(--blue)}
+  .gsummary{line-height:1.95;font-size:12.5px}
+  .gjumpbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px}
+  .gjumpbar button{flex:0 0 auto;min-width:auto;font-size:11.5px;padding:4px 9px}
+  table.cmp{margin-top:6px}
+  /* ---- 第五阶段一期：认知地基（纯增量，沿用现有配色） ---- */
+  .modebar button small{display:block;font-size:9.5px;color:var(--muted);font-weight:400;line-height:1.3;margin-top:1px;white-space:nowrap}
+  .modebar button.on small{color:inherit;opacity:.78}
+  .gnote{margin-top:8px;padding:8px 10px;border-radius:8px;background:rgba(127,119,221,.10);border-left:3px solid var(--purple);font-size:11.5px;line-height:1.7;color:var(--muted)}
+  .gnote b{color:var(--purple)}
+  .gtruth{margin-top:8px;padding:8px 10px;border-radius:8px;background:rgba(29,158,117,.08);border-left:3px solid var(--green);font-size:11.5px;line-height:1.7;color:var(--muted)}
+  .gtruth b{color:var(--green)}
+  /* delta-fix：第五步第三段示意实验（与真实快照视觉区分） */
+  .gzero{margin-top:9px;padding:9px 11px;border-radius:8px;background:rgba(239,159,39,.12);border-left:3px solid var(--orange);font-size:12.5px;line-height:1.85;color:var(--text)}
+  .gzero b{color:var(--orange)}
+  .gdemo{margin-top:10px;padding:10px 12px;border-radius:8px;border:1px dashed var(--orange);background:rgba(239,159,39,.05)}
+  .gdemo-title{color:var(--orange);font-size:12.5px;font-weight:600;margin-bottom:6px}
+  .gdemo-flag{display:inline-block;padding:2px 8px;border-radius:10px;background:rgba(239,159,39,.18);color:var(--orange);font-size:11px;margin-bottom:4px}
+  .gdemo-bar{height:8px;border-radius:5px;background:var(--panel2);margin-top:9px;overflow:hidden}
+  .gdemo-bar-fill{height:100%;background:var(--orange);border-radius:5px;transition:width .15s}
+  .gconcept{margin-top:9px}
+  .gconcept .ct{display:block;font-size:12.5px;color:var(--text);font-weight:500;margin-bottom:3px}
+  .gconcept .ct em{font-style:normal;color:var(--blue);font-size:11px;font-weight:400;margin-left:6px}
+  .gconcept .cx{font-size:12px;line-height:1.85;color:var(--muted);padding:7px 10px;background:var(--panel2);border-radius:8px}
+  .gconcept .cx b{color:var(--orange)}
+  .gcmpbtns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .gcmpbtns button{flex:1 1 150px;min-height:40px;font-size:11.5px;padding:6px 9px}
+  .gcmpbtns button.sel{border-color:var(--orange);color:var(--orange);background:rgba(239,159,39,.10)}
+  /* 真人反馈修复：正确答案高亮 + 题目内「单步」链接 */
+  .gopts button.correct{border-color:var(--green);color:var(--green);background:rgba(29,158,117,.12)}
+  .glinkstep{color:var(--orange);text-decoration:underline;cursor:pointer;font-weight:500}
+  .gcmpresult{margin-top:8px;padding:9px 11px;border-radius:8px;background:var(--panel2);font-size:12px;line-height:1.85}
+  .gcmpresult b{color:var(--green)}
+  .gcmpresult .src{display:block;color:var(--muted);font-size:11px;margin-top:6px;padding-top:6px;border-top:0.5px solid var(--border)}
+  /* ---- 阶段一复盘：先操作后命名（教学示意计算台，纯增量） ---- */
+  .gstagebar{display:inline-block;margin-top:6px;padding:2px 9px;border-radius:10px;background:rgba(239,159,39,.14);color:var(--orange);font-size:11px}
+  .gscene{margin-top:8px;padding:9px 11px;border-radius:8px;background:var(--panel2);font-size:12.5px;line-height:1.9}
+  .gscene .feat{display:inline-block;padding:1px 8px;margin:2px 4px 2px 0;border:1px solid var(--orange);border-radius:10px;color:var(--orange);font-size:11.5px}
+  .gsliderrow{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;flex-wrap:wrap}
+  .gsliderrow label{min-width:126px;color:var(--text)}
+  .gsliderrow input[type=range]{flex:1 1 160px;min-width:120px;accent-color:var(--orange)}
+  .gsliderv{min-width:38px;text-align:right;color:var(--orange);font-variant-numeric:tabular-nums}
+  .gpresets{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+  .gpresets button{flex:1 1 130px;min-height:34px;font-size:11.5px}
+  .gcalc{margin-top:9px;padding:9px 11px;border-radius:8px;background:rgba(29,158,117,.08);border-left:3px solid var(--green);font-size:13px;line-height:1.8;font-variant-numeric:tabular-nums}
+  .gcalc b{color:var(--green);font-size:15px}
+  .gcalcnote{color:var(--muted);font-size:11.5px;line-height:1.7;margin-top:5px}
+  .greveal{margin-top:10px;padding:9px 11px;border-radius:8px;background:rgba(127,119,221,.12);border-left:3px solid var(--purple);font-size:12.5px;line-height:1.85}
+  .greveal b{color:var(--purple)}
+  .gstagenav{margin-top:11px;display:flex;gap:6px;flex-wrap:wrap}
+  .gstagenav button{flex:0 0 auto;min-width:180px}
+  .gfullchain{margin-top:9px;padding:10px 12px;border-radius:8px;background:var(--panel2);font-size:12.5px;line-height:2}
+  .gfullchain .chain{color:var(--blue)}
+  .gfullchain .role{color:var(--muted);font-size:11.5px}
+  .gfullchain .nut{display:inline-block;padding:1px 7px;border-radius:9px;background:rgba(239,159,39,.14);color:var(--orange);font-size:11.5px}
+  .greal{margin-top:10px;padding:9px 11px;border-radius:8px;background:rgba(29,158,117,.08);border-left:3px solid var(--green);font-size:12px;line-height:1.9}
+  .greal b{color:var(--green)}
+  .gback{margin-top:9px;display:flex;gap:6px;flex-wrap:wrap}
+  /* 第四阶段：梯度下降试算器 / 学习率曲线 / 开放式表达 */
+  .gtryslider{margin-top:10px;padding:9px 11px;border-radius:8px;background:var(--panel2)}
+  .gtryslider .gsliderrow input[type=range]{accent-color:var(--blue)}
+  .glrcurve{margin-top:10px;padding:9px 11px;border-radius:8px;background:var(--panel2);text-align:center}
+  .glrcurve svg{width:100%;max-width:600px;height:auto;display:block;margin:0 auto}
+  .glrcurve .lbl{font-size:11.5px;color:var(--muted);margin-top:5px}
+  .gopen{margin-top:14px;border-top:1px dashed var(--border);padding-top:12px}
+  .gopen h4{margin:0 0 8px;font-size:13.5px;color:var(--orange);font-weight:500}
+  .gqrow{margin-bottom:12px;padding:9px 11px;border-radius:8px;background:var(--panel2)}
+  .gqtitle{font-size:12.5px;font-weight:500;margin-bottom:6px}
+  .gqinput{width:100%;min-height:56px;box-sizing:border-box;resize:vertical;padding:7px 9px;border-radius:7px;border:0.5px solid var(--border);background:var(--panel);color:var(--text);font-size:12.5px;font-family:inherit}
+  .gqtools{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}
+  .gqtools button{font-size:11.5px;padding:4px 9px}
+  .ghint{margin-top:7px;padding:6px 9px;border-radius:6px;background:rgba(239,159,39,.10);border-left:3px solid var(--orange);font-size:12px;line-height:1.7}
+  .gfeedback{margin-top:7px;padding:7px 9px;border-radius:6px;background:rgba(29,158,117,.09);border-left:3px solid var(--green);font-size:12px;line-height:1.75}
+  .gqmark{font-size:11px;color:var(--muted);margin-left:8px}
+  /* ---- 五期三批：分布式知识内化——可折叠"说一句"，默认只占一行 ---- */
+  .greflect{margin-top:10px;border-top:1px dashed var(--border);padding-top:8px}
+  .greflect-q{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--orange);cursor:pointer;line-height:1.6}
+  .greflect-q:hover{text-decoration:underline}
+  .greflect-box{margin-top:8px;padding:9px 11px;border-radius:8px;background:var(--panel2)}
+  .greflect-box .rq{font-size:13px;color:var(--text);margin-bottom:6px}
+  .greflect-box textarea{width:100%;min-height:48px;box-sizing:border-box;resize:vertical;padding:6px 9px;border-radius:7px;border:0.5px solid var(--border);background:var(--panel);color:var(--text);font-size:13px;font-family:inherit}
+  /* ---- 第五阶段五期：教学体验减负（纯增量覆盖，不改动既有规则） ---- */
+  /* 信息宽度：让一行保持舒适长度，避免一行塞进上百字 */
+  .guide{max-width:980px;margin-left:auto;margin-right:auto}
+  /* 层级1 核心问题：每屏唯一视觉焦点 */
+  .gbody{font-size:14px;line-height:1.95}
+  .gbody .gquestion{font-size:15px;line-height:1.85;padding:12px 14px;border-left:4px solid var(--blue);background:rgba(55,138,221,.10);color:var(--text)}
+  .gbody .gquestion .gmuted{font-size:12px}
+  /* 层级2 操作与结果：清晰可读 */
+  .gbody .gscene,.gbody .gtruth,.gbody .gcalc{font-size:14px;line-height:1.95}
+  .gbody .gcalc b,.gbody .gsliderv{font-size:17px}
+  /* 层级3 辅助说明：降权但不隐藏 */
+  .gbody .gmuted,.gbody .gcalcnote,.gbody .gnote,.gbody .src{font-size:12px;line-height:1.7;color:#767b8b}
+  .gbody .gnote b,.gbody .gcalcnote b{color:#9aa0b2}
+  /* 层级4 术语揭晓：与内容区分，但不抢核心问题焦点 */
+  .gbody .greveal{font-size:13.5px;line-height:1.9}
+  .gbody .greveal .src{font-size:11.5px}
+  .gbody .gstagebar{font-size:10.5px;opacity:.75}
+  /* 移动端：避免信息拥挤 */
+  @media(max-width:640px){
+    body{padding:10px}
+    .guide{padding:12px}
+    .dots{flex-wrap:wrap;gap:4px;max-width:100%}
+    .dots i{width:18px}
+    .gbody{font-size:13.5px;line-height:1.8}
+    .gbody .gquestion{font-size:14px;padding:10px 12px}
+    .gopts button,.gstagenav button,.gaction button,.gnav button{flex:1 1 100%;min-width:0}
+    .gsliderrow label{min-width:100%}
+    .gsliderrow input[type=range]{width:100%;flex:1 1 100%}
+    .gpresets button,.gcmpbtns button{flex:1 1 100%}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>反向传播可视化实验室</h1>
+  <span>看 AI 自己学会分类：先猜答案，再发现错在哪，然后一点点改正</span>
+  <span class="badge">浏览器内真实训练 · 零依赖单文件</span>
+  <div class="modebar">
+    <button id="mFree" class="on" title="③ 已懂原理后：自己选题目和参数自由做实验">③ 自由实验<small>自己调参数做实验</small></button>
+    <button id="mTeach" title="② 想系统学：五幕教学，按顺序讲清每一步">② 教学模式<small>五幕系统学习</small></button>
+    <button id="mGuide" title="① 第一次来：从零开始，用真实操作带你亲手完成一次 AI 学习实验（推荐）">① 新手引导 · 推荐<small>从零开始一步步来</small></button>
+  </div>
+</header>
+
+<!-- 教学模式：五幕教学流程 -->
+<div class="teach" id="teachCard"></div>
+<!-- 新手引导实验：7 步真实操作引导（第三阶段） -->
+<div class="guide" id="guideCard">
+  <div class="guide-top">
+    <h3 id="gTitle">新手引导实验</h3>
+    <span class="badge" id="gBadge"></span>
+    <div class="dots" id="gDots"></div>
+  </div>
+  <div class="gbody" id="gBody"></div>
+  <div id="gToast" class="gtoast"></div>
+  <div class="gaction" id="gAction"></div>
+  <div class="gnav">
+    <button id="gPrev">上一步</button>
+    <button id="gNext" class="primary">下一步</button>
+    <button id="gExit">退出引导，自由实验</button>
+  </div>
+</div>
+<!-- 教学模式：交互实验卡 -->
+<div class="teach" id="cardWrap">
+  <div class="teach-top">
+    <h3>如果…会怎样 · 实验卡<em>先选预测，再点「运行实验」，用真实训练结果检验你的猜想</em></h3>
+  </div>
+  <div class="cards" id="cards"></div>
+</div>
+
+<div class="grid">
+  <!-- 控制面板 -->
+  <div class="card">
+    <h2>控制台</h2>
+    <div class="quickguide" id="quickGuide">
+      <b>第一次来？照这 3 步走</b>
+      <span>① 题目先保持默认「XOR 异或」，不用改</span>
+      <span>② 点下面的「播放」，看网络开始学习</span>
+      <span>③ 看右边：损失下降、准确率上升，就说明学会了</span>
+    </div>
+    <label>数据集<small class="hint">选一道练习题，默认 XOR 最适合入门</small></label>
+    <select id="ds">
+      <option value="xor">XOR 异或</option>
+      <option value="circle">同心圆</option>
+      <option value="spiral">双螺旋</option>
+    </select>
+    <label>隐藏层结构<small class="hint">中间两排圆圈的数量＝能记住多复杂的规律，越多越强但越慢</small></label>
+    <select id="arch">
+      <option value="4,4">2 → 4 → 4 → 1</option>
+      <option value="8,8" selected>2 → 8 → 8 → 1</option>
+      <option value="2,2">2 → 2 → 2 → 1（很窄）</option>
+      <option value="12,12">2 → 12 → 12 → 1</option>
+      <option value="6,6,6">2 → 6 → 6 → 6 → 1</option>
+    </select>
+    <label>激活函数<small class="hint">决定每个圆圈如何处理信号，新手保持默认 tanh 即可</small></label>
+    <select id="act">
+      <option value="tanh" selected>tanh</option>
+      <option value="relu">ReLU</option>
+      <option value="sigmoid">Sigmoid</option>
+    </select>
+    <label>学习率 <b id="lrv" style="color:var(--text)">0.50</b><span id="lrTip" style="color:var(--muted);font-weight:400"></span><small class="hint">每次修改的步子大小：太大容易学过头，太小学得慢</small></label>
+    <input type="range" id="lr" min="0.01" max="3" step="0.01" value="0.5">
+    <label>训练速度 <b id="spv" style="color:var(--text)">中</b><small class="hint">只是动画快慢，不影响学习结果</small></label>
+    <input type="range" id="speed" min="1" max="5" step="1" value="3">
+    <div class="row">
+      <button id="play" class="primary" title="开始自动训练，点一下会一直练习下去">播放</button>
+      <button id="step" title="只练习一轮，方便慢慢看清每一步">单步</button>
+    </div>
+    <div class="row">
+      <button id="reset" title="清空学到的内容，从零重新开始">重置网络</button>
+      <button id="view" title="换一个视角，看每条线该往哪个方向改（先训练再看更清楚）">梯度视图</button>
+    </div>
+    <div class="suggest" id="suggest"></div>
+    <button id="applyPreset" style="display:none;margin-top:6px;width:100%">应用建议预设</button>
+    <div class="stat">
+      <div><span>训练步数</span><b id="sStep">0</b></div>
+      <div><span>损失 Loss（越低越好）</span><b id="sLoss">—</b></div>
+      <div><span>准确率（越高越好）</span><b id="sAcc">—</b></div>
+      <div><span>梯度范数（这步改了多少）</span><b id="sGrad">—</b></div>
+    </div>
+    <div class="hint" style="margin-top:8px;line-height:1.55">怎么读：损失从 0.69 往 0 靠、准确率从 50% 往 100% 走，就说明在进步；步数只是练了几轮。</div>
+  </div>
+
+  <!-- 网络图 -->
+  <div class="card">
+    <h2>网络结构与信号流动<em>蓝色算答案、橙色改错误；点任意一条线可看完整计算</em></h2>
+    <canvas id="net" height="430"></canvas>
+    <div class="legend">
+      <span><i style="background:var(--blue)"></i>正权重 / 前向激活（蓝线在帮忙）</span>
+      <span><i style="background:var(--red)"></i>负权重（红线在帮倒忙）</span>
+      <span><i style="background:var(--orange)"></i>反向梯度（橙线是回头改错的路）</span>
+      <span id="viewTip">当前：权重视图</span>
+    </div>
+    <div class="phase" id="phase">准备好了就点左边「播放」开始训练，或点「单步」一次走一小步看清楚。</div>
+  </div>
+
+  <!-- 右侧图表 -->
+  <div>
+    <div class="card">
+      <h2>损失曲线<em>这条线往下走＝猜得越来越准，接近 0 就学会了</em></h2>
+      <canvas id="loss" height="150"></canvas>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <h2>决策边界<em>蓝点红点是两类题目，背景是 AI 的猜测；两种颜色被分开就算学会</em></h2>
+      <canvas id="bound" height="230"></canvas>
+    </div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:12px">
+  <h2>链式法则数值展开<em>把 AI 改正错误的那一步拆开来看（也可点击网络中的连线）</em></h2>
+  <div id="math">等待训练…</div>
+</div>
+
+<footer>数学层（数据生成 / 前向 / 反向 / 参数更新）与渲染层完全解耦，可在无 DOM 环境下单独测试。</footer>
+
+<script id="core">
+/* ================= 核心数学层（不依赖 DOM，可单独测试） ================= */
+var _seedState = 20261009;
+function setSeed(v){ _seedState = (v|0) || 1; }
+function rnd(){ _seedState = (_seedState * 1103515245 + 12345) % 2147483648; return _seedState / 2147483648; }
+function randn(){ var u = 1 - rnd(); if(u < 1e-12) u = 1e-12; var v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+
+var ACTS = {
+  tanh:    { f: function(z){ return Math.tanh(z); },                 d: function(z,a){ return 1 - a*a; },      label:'tanh' },
+  relu:    { f: function(z){ return z > 0 ? z : 0; },                d: function(z,a){ return z > 0 ? 1 : 0; }, label:'ReLU' },
+  sigmoid: { f: function(z){ return 1 / (1 + Math.exp(-z)); },        d: function(z,a){ return a * (1 - a); },   label:'Sigmoid' }
+};
+
+function makeDataset(kind, n){
+  n = n || 200;
+  var X = [], Y = [], i, x, y, r, a, lab;
+  if(kind === 'circle'){
+    for(i = 0; i < n; i++){
+      a = rnd() * Math.PI * 2; r = 0.15 + rnd() * 0.85;
+      if(i % 2 === 0) r = 0.15 + rnd() * 0.35; else r = 0.62 + rnd() * 0.38;
+      x = r * Math.cos(a); y = r * Math.sin(a); X.push([x, y]); Y.push(r < 0.5 ? 1 : 0);
+    }
+  } else if(kind === 'spiral'){
+    var half = Math.floor(n / 2);
+    for(i = 0; i < half; i++){
+      r = i / half * 0.95; a = i / half * 3.2 * Math.PI + 0.0;
+      X.push([r * Math.cos(a), r * Math.sin(a)]); Y.push(1);
+      r = i / half * 0.95; a = i / half * 3.2 * Math.PI + Math.PI;
+      X.push([r * Math.cos(a), r * Math.sin(a)]); Y.push(0);
+    }
+  } else {
+    for(i = 0; i < n; i++){
+      x = rnd() * 2 - 1; y = rnd() * 2 - 1;
+      X.push([x, y]); Y.push((x * y >= 0) ? 1 : 0);
+    }
+  }
+  return { X: X, Y: Y };
+}
+
+function initNet(sizes, actName){
+  var net = { sizes: sizes.slice(), act: ACTS[actName] || ACTS.tanh, actName: actName, W: [], b: [] };
+  for(var l = 1; l < sizes.length; l++){
+    var nin = sizes[l-1], nout = sizes[l], scale = Math.sqrt(1 / nin);
+    var w = [], bb = [], j, i;
+    for(j = 0; j < nout; j++){
+      var row = [];
+      for(i = 0; i < nin; i++) row.push(randn() * scale * 1.6);
+      w.push(row); bb.push(0);
+    }
+    net.W[l] = w; net.b[l] = bb;
+  }
+  return net;
+}
+
+function forward(net, x){
+  var L = net.sizes.length, a = [x.slice()], z = [null], l, j, i, s;
+  for(l = 1; l < L; l++){
+    var prev = a[l-1], zz = new Array(net.sizes[l]), aa = new Array(net.sizes[l]);
+    for(j = 0; j < net.sizes[l]; j++){
+      s = net.b[l][j];
+      for(i = 0; i < prev.length; i++) s += net.W[l][j][i] * prev[i];
+      zz[j] = s;
+      aa[j] = (l === L - 1) ? 1 / (1 + Math.exp(-s)) : net.act.f(s);
+    }
+    z[l] = zz; a[l] = aa;
+  }
+  return { a: a, z: z };
+}
+
+function predict(net, x){ var f = forward(net, x); return f.a[f.a.length - 1][0]; }
+
+/* 一次完整的前向 + 反向 + 参数更新（全批量梯度下降） */
+function trainStep(net, data, lr){
+  var L = net.sizes.length, N = data.X.length, l, j, i, k;
+  var gW = [], gb = [];
+  for(l = 1; l < L; l++){
+    var gw = new Array(net.sizes[l]);
+    for(j = 0; j < net.sizes[l]; j++){ gw[j] = new Array(net.sizes[l-1]); for(i = 0; i < net.sizes[l-1]; i++) gw[j][i] = 0; }
+    gW[l] = gw; gb[l] = new Array(net.sizes[l]).fill(0);
+  }
+  var loss = 0, correct = 0, first = null;
+  /* 更新前的参数快照：与本次梯度、本次更新严格对应，供显示层使用（修复 A1 / C1） */
+  var prev = { W: [], b: [] };
+  for(l = 0; l < L; l++){
+    prev.W[l] = net.W[l] ? net.W[l].map(function(r){ return r.slice(); }) : null;
+    prev.b[l] = net.b[l] ? net.b[l].slice() : null;
+  }
+  for(k = 0; k < N; k++){
+    var fwd = forward(net, data.X[k]);
+    var p = fwd.a[L-1][0], y = data.Y[k];
+    p = Math.min(1 - 1e-9, Math.max(1e-9, p));
+    loss += -(y * Math.log(p) + (1 - y) * Math.log(1 - p));
+    if(((p >= 0.5) ? 1 : 0) === y) correct++;
+
+    var delta = new Array(L);
+    delta[L-1] = [p - y];
+    for(l = L - 2; l >= 1; l--){
+      var d = new Array(net.sizes[l]);
+      for(j = 0; j < net.sizes[l]; j++){
+        var s = 0;
+        for(i = 0; i < net.sizes[l+1]; i++) s += net.W[l+1][i][j] * delta[l+1][i];
+        d[j] = s * net.act.d(fwd.z[l][j], fwd.a[l][j]);
+      }
+      delta[l] = d;
+    }
+    for(l = 1; l < L; l++){
+      for(j = 0; j < net.sizes[l]; j++){
+        gb[l][j] += delta[l][j];
+        for(i = 0; i < net.sizes[l-1]; i++) gW[l][j][i] += delta[l][j] * fwd.a[l-1][i];
+      }
+    }
+    if(k === 0) first = { a: fwd.a, z: fwd.z, delta: delta, p: p, y: y, x: data.X[k] };
+  }
+  var inv = 1 / N, gnorm = 0;
+  for(l = 1; l < L; l++){
+    for(j = 0; j < net.sizes[l]; j++){
+      gb[l][j] *= inv;
+      net.b[l][j] -= lr * gb[l][j];
+      gnorm += gb[l][j] * gb[l][j];
+      for(i = 0; i < net.sizes[l-1]; i++){
+        gW[l][j][i] *= inv;
+        net.W[l][j][i] -= lr * gW[l][j][i];
+        gnorm += gW[l][j][i] * gW[l][j][i];
+      }
+    }
+  }
+  /* lr 一并返回：本步【实际使用】的学习率。显示层校验历史更新时必须用它，
+     不能用「当前滑块值」——后者是下一步才会生效的值（修复 R2）。 */
+  return { loss: loss / N, acc: correct / N, gW: gW, gb: gb, gnorm: Math.sqrt(gnorm),
+           sample: first, prev: prev, N: N, lr: lr };
+}
+if(typeof module !== 'undefined' && module.exports){
+  module.exports = { setSeed:setSeed, makeDataset:makeDataset, initNet:initNet, forward:forward, predict:predict, trainStep:trainStep, ACTS:ACTS };
+}
+</script>
+
+<script>
+/* ================= 渲染层 + 交互层 ================= */
+var CV = { net: document.getElementById('net'), loss: document.getElementById('loss'), bound: document.getElementById('bound') };
+var ctx = { net: CV.net.getContext('2d'), loss: CV.loss.getContext('2d'), bound: CV.bound.getContext('2d') };
+
+var S = {
+  net: null, data: null, step: 0, lossHist: [], playing: false,
+  view: 'weight', animStart: -1e9, last: null, hover: null, pick: null, timer: null,
+  /* 动画计时（修复 C2）：animFree=true 时动画以固定节拍循环，与训练步解耦 */
+  animFree: false, animEpoch: 0, animDur: 700,
+  /* 用户是否手动改过学习率 / 网络结构（决定演示预设能否自动应用） */
+  userLr: false, userArch: false
+};
+
+/* 一个完整动画周期的相位划分（t ∈ [0,1)）：前向 0~0.42 / 损失 0.42~0.50 / 反向 0.50~0.88 / 更新 0.88~1 */
+var PH = { fwdEnd: 0.40, lossEnd: 0.52, bwdEnd: 0.88 };
+var ANIM_FREE_MS = 1100;    /* 自由节拍的周期长度 */
+var ANIM_SYNC_MIN = 400;    /* 训练步间隔小于此值时，动画改为自由节拍，避免关键阶段被跳过 */
+
+/* 只在尺寸/像素比真正变化时重建 canvas 位图。原实现每帧无条件重设 cv.width，
+   等于每帧重新分配一张位图并隐式清屏（修复 C3）。各 draw* 开头都已显式 clearRect，
+   因此跳过重建不会产生残影。 */
+function fit(cv, c){
+  var dpr = window.devicePixelRatio || 1, w = cv.clientWidth;
+  if(!cv.dataset.baseH) cv.dataset.baseH = cv.getAttribute('height');
+  var h = parseInt(cv.dataset.baseH, 10);
+  if(!w) return { w: w, h: h };
+  if(cv.dataset.fitW === String(w) && cv.dataset.fitDpr === String(dpr)) return { w: w, h: h };
+  cv.dataset.fitW = String(w); cv.dataset.fitDpr = String(dpr);
+  cv.width = w * dpr; cv.height = h * dpr; cv.style.height = h + 'px';
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { w: w, h: h };
+}
+
+/* ---------- 演示预设（数据来自 _preset_test.js 的多种子实测，见该文件与 README） ---------- */
+var PRESETS = {
+  'xor|tanh':    { lr:0.5, arch:'8,8',   steps:1000, seeds:30, ok:30, mean:'99.7%', min:'97.0%',
+                   note:'XOR + tanh：默认配置即可稳定收敛。' },
+  'xor|relu':    { lr:0.5, arch:'8,8',   steps:1000, seeds:30, ok:30, mean:'99.7%', min:'97.0%',
+                   note:'XOR + ReLU：默认配置即可稳定收敛。' },
+  'xor|sigmoid': { lr:2.0, arch:'8,8',   steps:1000, seeds:30, ok:30, mean:'99.0%', min:'91.5%',
+                   note:'Sigmoid 的梯度量级较小：lr=0.5 实测仅 12/30 达到 90%，lr=1.0 为 29/30（最低 79.5%），lr=2.0 为 30/30。' },
+  'circle|tanh': { lr:0.5, arch:'8,8',   steps:1000, seeds:30, ok:30, mean:'100%',  min:'100%',
+                   note:'同心圆 + tanh：默认配置即可稳定收敛。' },
+  'circle|relu': { lr:0.5, arch:'8,8',   steps:1000, seeds:30, ok:30, mean:'100%',  min:'100%',
+                   note:'同心圆 + ReLU：默认配置即可稳定收敛。' },
+  'circle|sigmoid': { lr:2.0, arch:'8,8', steps:1000, seeds:30, ok:30, mean:'100%', min:'100%',
+                   note:'lr=1.0 实测同样 30/30（最低 99.5%）。' },
+  'spiral|tanh': { lr:0.5, arch:'12,12', steps:3000, seeds:30, ok:30, mean:'98.8%', min:'98.1%',
+                   note:'双螺旋需要更大容量：2-8-8-1 + 1000 步实测仅 8/30；2-12-12-1 + 3000 步实测 30/30。' },
+  'spiral|relu': { lr:0.5, arch:'12,12', steps:3000, seeds:30, ok:30, mean:'98.9%', min:'98.8%',
+                   note:'同上：2-8-8-1 + 1000 步实测 11/30。' },
+  'spiral|sigmoid': { warn:'双螺旋 + Sigmoid：30 个随机种子下，2-12-12-1（lr=1 与 lr=2，3000 步）与 2-16-16-1（lr=2，3000 步）均未达到 90%（平均 57.5% ~ 62.5%）。本组合目前没有可靠预设，不作收敛承诺，建议改用 tanh 或 ReLU。' }
+};
+
+function presetKey(){ return document.getElementById('ds').value + '|' + document.getElementById('act').value; }
+
+function renderSuggest(){
+  var p = PRESETS[presetKey()];
+  var el = document.getElementById('suggest'), btn = document.getElementById('applyPreset');
+  if(!p){ el.innerHTML = ''; btn.style.display = 'none'; return; }
+  if(p.warn){ el.innerHTML = '<span class="warn">⚠ ' + p.warn + '</span>'; btn.style.display = 'none'; return; }
+  var useLr = !S.userLr, useArch = !S.userArch;
+  var parts = [];
+  parts.push('学习率 ' + p.lr.toFixed(2) + (useLr ? '（已应用）' : '（你已手动调整）'));
+  parts.push('网络 2→' + p.arch.split(',').join('→') + '→1' + (useArch ? '（已应用）' : '（你已手动调整）'));
+  if(p.steps) parts.push('建议训练步数 ≥ ' + p.steps);
+  el.innerHTML = '<b>演示预设</b>（' + p.seeds + ' 个随机种子实测：成功率 ' + p.ok + '/' + p.seeds +
+                 '，平均 ' + p.mean + '，最低 ' + p.min + '）<br>' + parts.join('；') +
+                 (p.note ? '<br>' + p.note : '') +
+                 ((useLr && useArch) ? '' : '<br><span class="warn">当前参数与预设不同，上面的实测结果对应预设参数。</span>');
+  btn.style.display = (useLr && useArch) ? 'none' : '';
+}
+
+/* 切换数据集 / 激活函数：仅在用户没有手动改过时自动应用预设，否则只给建议 */
+function onDataOrActChange(){
+  var p = PRESETS[presetKey()];
+  if(p && !p.warn){
+    if(!S.userLr) setLr(p.lr);
+    if(!S.userArch){ document.getElementById('arch').value = p.arch; }
+  }
+  build();
+}
+
+function applyPresetNow(){
+  var p = PRESETS[presetKey()];
+  if(!p || p.warn) return;
+  S.userLr = false; S.userArch = false;
+  setLr(p.lr);
+  document.getElementById('arch').value = p.arch;
+  build();
+}
+
+/* 停止训练并复位播放按钮（修复 D2：原实现重置/切换数据集不清计时器，
+   网络归零后训练立刻继续，与用户预期不符） */
+function stopPlay(){
+  if(S.timer){ clearInterval(S.timer); S.timer = null; }
+  if(S.playing){
+    S.playing = false;
+    var b = document.getElementById('play');
+    b.textContent = '播放'; b.classList.add('primary');
+  }
+}
+
+function build(){
+  stopPlay();
+  var sizes = [2].concat(document.getElementById('arch').value.split(',').map(Number), [1]);
+  var act = document.getElementById('act').value;
+  var kind = document.getElementById('ds').value;
+  setSeed(20261009);
+  S.data = makeDataset(kind, kind === 'spiral' ? 160 : 200);
+  S.net = initNet(sizes, act);
+  S.step = 0; S.lossHist = []; S.last = null; S.pick = null; S.hover = null; S.animStart = -1e9;
+  updateStats(null); renderSuggest(); drawAll();
+  if(TM.on) renderTeachLive(true);
+}
+
+function lrValue(){ return parseFloat(document.getElementById('lr').value); }
+
+/* ---------- 学习率滑块的取值与显示（修复 R3） ----------
+   原生 input[type=range] 会把超出 [min,max] 的 value 静默钳制。原先 max=3：
+   实验卡载入 η=20 的结果后，滑块被钳到 3，标签却仍按 20 渲染，
+   于是「显示的 η / 滑块位置 / 下一步真正用到的 η」三者互相矛盾。
+   对策两条，缺一不可：
+   1) setLr(v) 先把 max 抬到不小于 v，再写 value —— 让常用区间外的 η 也能落位；
+      常用预设（≤3）会把 max 收回 3，保持 0.01 的拖动精度。
+   2) 标签一律回读 DOM 的真实 value 后再渲染 —— 万一将来还有值被浏览器钳制，
+      显示出来的也一定是真值，绝不会出现「标签 20、实际训练 3」。 */
+var LR_FINE_MAX = 3;
+function syncLrLabel(){
+  var el = document.getElementById('lr'), v = parseFloat(el.value);
+  if(!isFinite(v)) return;
+  document.getElementById('lrv').textContent = v.toFixed(2);
+  var tip = document.getElementById('lrTip'), mx = parseFloat(el.max);
+  if(tip) tip.textContent = (isFinite(mx) && mx > LR_FINE_MAX)
+    ? '（滑块上限已临时扩展到 ' + mx + '，套用常用预设后会回到 ' + LR_FINE_MAX + '）' : '';
+}
+function setLr(v){
+  var el = document.getElementById('lr');
+  if(!isFinite(v)) return lrValue();
+  el.max = Math.max(LR_FINE_MAX, Math.ceil(v * 100) / 100);   /* 先抬上限，再写值 */
+  el.value = v;
+  syncLrLabel();                                              /* 标签回读真实值 */
+  return lrValue();
+}
+function stepDelay(){ return [700, 420, 240, 130, 60][parseInt(document.getElementById('speed').value, 10) - 1]; }
+
+function doStep(single){
+  var r = trainStep(S.net, S.data, lrValue());
+  S.step++; S.last = r; S.lossHist.push(r.loss);
+  if(S.lossHist.length > 4000) S.lossHist.shift();
+  syncAnimMode(!!single);
+  if(!S.animFree) S.animStart = performance.now();
+  updateStats(r); drawAll();
+}
+
+/* 视图语义标注：明确「梯度属于哪一步」以及「权重是更新前还是更新后」（修复 C1 / D1） */
+function updateViewTip(){
+  var el = document.getElementById('viewTip');
+  if(S.view === 'grad'){
+    el.textContent = S.last
+      ? '当前：梯度视图 —— 第 ' + S.step + ' 步的 ∂L/∂w（对应该步【更新前】的权重与激活值快照）'
+      : '当前：梯度视图 —— 尚未训练，暂无梯度，暂按权重绘制';
+  } else {
+    el.textContent = S.last
+      ? '当前：权重视图 —— 第 ' + S.step + ' 步【更新后】的实际权重'
+      : '当前：权重视图';
+  }
+}
+
+function updateStats(r){
+  document.getElementById('sStep').textContent = S.step;
+  document.getElementById('sLoss').textContent = r ? r.loss.toFixed(4) : '—';
+  document.getElementById('sAcc').textContent = r ? (r.acc * 100).toFixed(1) + '%' : '—';
+  document.getElementById('sGrad').textContent = r ? r.gnorm.toFixed(3) : '—';
+  updateViewTip();
+  renderMath(); renderPhase();
+  if(TM.on) renderTeachLive();   /* 教学模式的实时数据块（带脏检查） */
+}
+
+/* ---------- 网络图 ---------- */
+var nodePos = [];
+/* 节点纵向布局：底部预留 PAD_BOTTOM 给层标签（修复 D3——原布局最低节点 y=396、
+   半径最大 18，下缘 414，与画在 y=412 的层标签重叠）。 */
+var PAD_BOTTOM = 52;
+function layout(){
+  var d = fit(CV.net, ctx.net), L = S.net.sizes.length;
+  var padX = 60, padY = 34, gapX = (d.w - padX * 2) / Math.max(1, L - 1);
+  var spanH = d.h - padY - PAD_BOTTOM;
+  nodePos = [];
+  for(var l = 0; l < L; l++){
+    var arr = [], n = S.net.sizes[l];
+    var gapY = spanH / Math.max(1, n - 1 || 1);
+    for(var j = 0; j < n; j++){
+      var y = n === 1 ? padY + spanH / 2 : padY + gapY * j;
+      arr.push({ x: padX + gapX * l, y: y, maxR: n === 1 ? 18 : Math.max(9, Math.min(18, gapY / 2 - 0.5)) });
+    }
+    nodePos.push(arr);
+  }
+  return d;
+}
+
+/* 动画相位（0..1 为一个完整周期）
+   两种模式：
+   - 逐步同步（训练步间隔 ≥ ANIM_SYNC_MIN，或单步）：一个训练步内完整播完 ①→④。
+   - 自由节拍（快速连续训练）：以 ANIM_FREE_MS 为周期独立循环，
+     与训练步解耦，保证反向阶段与对应字幕不会被静默跳过。 */
+function syncAnimMode(single){
+  var d = stepDelay();
+  if(single){ S.animFree = false; S.animDur = 1400; return; }
+  if(d >= ANIM_SYNC_MIN){ S.animFree = false; S.animDur = Math.min(d, 1400); }
+  else if(!S.animFree){ S.animFree = true; S.animEpoch = performance.now(); }
+}
+
+function animT(){
+  var now = performance.now();
+  if(S.animFree) return ((now - S.animEpoch) % ANIM_FREE_MS) / ANIM_FREE_MS;
+  return (now - S.animStart) / (S.animDur || 700);
+}
+function animModeText(){ return S.animFree ? '（动画节拍独立于训练速度，循环播放）' : '（动画与每个训练步同步）'; }
+
+/* 单条连线的展示值：明确区分「权重视图=更新后的实际权重」与「梯度视图=本步梯度（配套更新前快照）」 */
+function edgeValue(l, j, i){
+  var gradMode = (S.view === 'grad' && !!S.last);
+  if(gradMode) return { mode: 'grad', v: S.last.gW[l][j][i], w: S.last.prev.W[l][j][i], g: S.last.gW[l][j][i] };
+  return { mode: 'weight', v: S.net.W[l][j][i], w: S.net.W[l][j][i], g: S.last ? S.last.gW[l][j][i] : 0 };
+}
+
+function drawNet(){
+  var d = layout(), c = ctx.net, L = S.net.sizes.length, l, j, i;
+  c.clearRect(0, 0, d.w, d.h);
+  var t = animT();
+
+  /* 连线 */
+  for(l = 1; l < L; l++){
+    for(j = 0; j < S.net.sizes[l]; j++){
+      for(i = 0; i < S.net.sizes[l-1]; i++){
+        var p0 = nodePos[l-1][i], p1 = nodePos[l][j];
+        var ev = edgeValue(l, j, i);
+        var v = ev.v, pick = S.pick && S.pick.l === l && S.pick.j === j && S.pick.i === i;
+        var mag = Math.min(1, Math.abs(v) / (ev.mode === 'grad' ? 0.25 : 1.6));
+        c.strokeStyle = ev.mode === 'grad'
+          ? 'rgba(239,159,39,' + (0.12 + mag * 0.75).toFixed(3) + ')'
+          : (v >= 0 ? 'rgba(55,138,221,' : 'rgba(226,75,74,') + (0.10 + mag * 0.72).toFixed(3) + ')';
+        c.lineWidth = pick ? 3.4 : (0.5 + mag * 3.2);
+        c.beginPath(); c.moveTo(p0.x, p0.y); c.lineTo(p1.x, p1.y); c.stroke();
+      }
+    }
+  }
+
+  /* 脉冲动画：前向蓝（①）→ 反向橙（③），相位由 animT() 统一给出 */
+  var dir = null, prog = 0;
+  if(t >= 0 && t < PH.fwdEnd){ dir = 'fwd'; prog = t / PH.fwdEnd; }
+  else if(t >= PH.lossEnd && t < PH.bwdEnd){ dir = 'bwd'; prog = (t - PH.lossEnd) / (PH.bwdEnd - PH.lossEnd); }
+  if(dir){
+    for(l = 1; l < L; l++){
+      var seg = 1 / (L - 1);
+      var order = dir === 'fwd' ? (l - 1) : (L - 1 - l);
+      var lp = (prog - order * seg) / seg;
+      if(lp < 0 || lp > 1) continue;
+      for(j = 0; j < S.net.sizes[l]; j++){
+        for(i = 0; i < S.net.sizes[l-1]; i++){
+          var a0 = nodePos[l-1][i], a1 = nodePos[l][j];
+          var from = dir === 'fwd' ? a0 : a1, to = dir === 'fwd' ? a1 : a0;
+          var px = from.x + (to.x - from.x) * lp, py = from.y + (to.y - from.y) * lp;
+          var alpha = 0.85 * Math.sin(Math.PI * lp);
+          c.fillStyle = dir === 'fwd' ? 'rgba(133,183,235,' + alpha.toFixed(3) + ')' : 'rgba(239,159,39,' + alpha.toFixed(3) + ')';
+          c.beginPath(); c.arc(px, py, 3.1, 0, Math.PI * 2); c.fill();
+        }
+      }
+    }
+  }
+
+  /* 节点 */
+  var act = S.net.actName;
+  for(l = 0; l < L; l++){
+    for(j = 0; j < S.net.sizes[l]; j++){
+      var p = nodePos[l][j], av = S.last ? S.last.sample.a[l][j] : 0;
+      var norm = act === 'sigmoid' || l === L - 1 ? Math.min(1, Math.max(0, av)) : Math.max(-1, Math.min(1, av));
+      var r = Math.min(13 + Math.abs(norm) * 5, p.maxR);
+      c.beginPath(); c.arc(p.x, p.y, r, 0, Math.PI * 2);
+      c.fillStyle = norm >= 0 ? 'rgba(55,138,221,' + (0.22 + Math.abs(norm) * 0.7).toFixed(3) + ')'
+                              : 'rgba(226,75,74,' + (0.22 + Math.abs(norm) * 0.7).toFixed(3) + ')';
+      c.fill();
+      c.strokeStyle = 'rgba(230,232,238,0.45)'; c.lineWidth = 1; c.stroke();
+      c.fillStyle = '#e6e8ee'; c.font = '10px ui-monospace,Consolas,monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(av.toFixed(2), p.x, p.y);
+    }
+    c.fillStyle = '#8b90a0'; c.font = '11px -apple-system,"PingFang SC",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top';
+    var name = l === 0 ? '输入层' : (l === L - 1 ? '输出层' : '隐藏层 ' + l);
+    c.fillText(name, nodePos[l][0].x, d.h - 18);
+  }
+}
+
+/* ---------- 损失曲线 ---------- */
+function drawLoss(){
+  var d = fit(CV.loss, ctx.loss), c = ctx.loss, h = S.lossHist;
+  c.clearRect(0, 0, d.w, d.h);
+  if(h.length < 2){
+    /* 空态占位：首屏不再是一块纯黑空盒子（真实浏览器验收提出的观感问题） */
+    c.fillStyle = '#8b90a0'; c.font = '11px -apple-system,"PingFang SC",sans-serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('等待训练——走 2 步后显示损失曲线', d.w / 2, d.h / 2);
+    return;
+  }
+  var max = Math.max.apply(null, h.slice(-300)), min = Math.min.apply(null, h.slice(-300));
+  if(max - min < 1e-6) max = min + 1e-6;
+  var n = h.length, start = Math.max(0, n - 300);
+  c.beginPath();
+  for(var i = start; i < n; i++){
+    var x = (i - start) / Math.max(1, n - 1 - start) * (d.w - 8) + 4;
+    var y = d.h - 8 - (h[i] - min) / (max - min) * (d.h - 20);
+    i === start ? c.moveTo(x, y) : c.lineTo(x, y);
+  }
+  c.strokeStyle = '#EF9F27'; c.lineWidth = 1.6; c.stroke();
+  c.lineTo(d.w - 4, d.h - 4); c.lineTo(4, d.h - 4); c.closePath();
+  c.fillStyle = 'rgba(239,159,39,0.10)'; c.fill();
+  c.fillStyle = '#8b90a0'; c.font = '10px ui-monospace,Consolas,monospace'; c.textAlign = 'left'; c.textBaseline = 'top';
+  c.fillText('最高 ' + max.toFixed(3), 6, 4);
+  c.textBaseline = 'bottom'; c.fillText('最低 ' + min.toFixed(3), 6, d.h - 4);
+}
+
+/* ---------- 决策边界 ---------- */
+function drawBound(){
+  var d = fit(CV.bound, ctx.bound), c = ctx.bound, N = 44;
+  c.clearRect(0, 0, d.w, d.h);
+  var size = Math.min(d.w, d.h) - 8, ox = (d.w - size) / 2, oy = (d.h - size) / 2, cell = size / N;
+  for(var gy = 0; gy < N; gy++){
+    for(var gx = 0; gx < N; gx++){
+      var x = (gx + 0.5) / N * 2 - 1, y = 1 - (gy + 0.5) / N * 2;
+      var p = predict(S.net, [x, y]);
+      if(!isFinite(p)) p = 0.5;      /* 学习率过大导致参数溢出时，避免 NaN 进入绘图 */
+      var inten = Math.min(1, Math.abs(p - 0.5) * 2.2);
+      c.fillStyle = p >= 0.5 ? 'rgba(55,138,221,' + (0.06 + inten * 0.5).toFixed(3) + ')'
+                             : 'rgba(226,75,74,' + (0.06 + inten * 0.5).toFixed(3) + ')';
+      c.fillRect(ox + gx * cell, oy + gy * cell, cell + 0.6, cell + 0.6);
+    }
+  }
+  c.strokeStyle = 'rgba(230,232,238,0.18)'; c.lineWidth = 0.5;
+  c.strokeRect(ox, oy, size, size);
+  for(var k = 0; k < S.data.X.length; k++){
+    var px = ox + (S.data.X[k][0] + 1) / 2 * size, py = oy + (1 - (S.data.X[k][1] + 1) / 2) * size;
+    c.beginPath(); c.arc(px, py, 2.6, 0, Math.PI * 2);
+    c.fillStyle = S.data.Y[k] ? '#85B7EB' : '#F09595'; c.fill();
+    c.strokeStyle = 'rgba(12,14,20,0.85)'; c.lineWidth = 0.8; c.stroke();
+  }
+}
+
+/* ---------- 学习率的两种语义（修复 R2） ----------
+   stepLr()   ：上一步【实际使用】的学习率（由 trainStep 记录，随该步的 w前/g/w后 一起冻结）
+   lrValue()  ：当前滑块值，即【下一步】才会生效的学习率
+   面板在校验历史更新（w后 = w前 − η·g）时必须用 stepLr()，
+   否则「改一下滑块」就会让历史上那一步看起来对不上，产生误报。 */
+function stepLr(){
+  return (S.last && typeof S.last.lr === 'number' && isFinite(S.last.lr)) ? S.last.lr : lrValue();
+}
+/* 两者不一致时给出说明，让用户知道「本步用了多少、下一步会用多少」 */
+function lrNote(){
+  var now = lrValue(), used = stepLr();
+  if(Math.abs(now - used) < 1e-12) return '';
+  return '<br><span style="color:var(--muted)">说明：这一步实际使用的是 η = ' + used.toFixed(2) +
+         '；当前滑块 η = ' + now.toFixed(2) + ' 将从你下一次「单步 / 播放」开始生效。</span>';
+}
+
+/* ---------- 数值展开面板 ---------- */
+function renderMath(){
+  var el = document.getElementById('math');
+  if(!S.last){ el.innerHTML = '等待训练…'; return; }
+  var s = S.last.sample;
+  if(S.pick){
+    var l = S.pick.l, j = S.pick.j, i = S.pick.i;
+    /* w_before / g / w_after 三个量严格来自同一次更新（prev 快照 + 本次梯度 + 实际参数） */
+    var wBefore = S.last.prev.W[l][j][i];
+    var wAfter  = S.net.W[l][j][i];
+    var g       = S.last.gW[l][j][i];
+    var lr      = stepLr();        /* 本步实际使用的 η（修复 R2：不能用当前滑块值校验历史更新） */
+    var ain = s.a[l-1][i], z = s.z[l][j], a = s.a[l][j], dl = s.delta[l][j];
+    var gSingle = dl * ain;                 /* 单样本 #0 的梯度，仅用于演示链式法则 */
+    var formula = wBefore - lr * g;         /* 全批量口径的更新公式 */
+    var dev = Math.abs(wAfter - formula);
+    el.innerHTML =
+      '<b>选中连线：第 ' + l + ' 层 · 神经元 ' + j + ' ← 输入 ' + i + '　（第 ' + S.step + ' 步）</b><br>' +
+      '<span class="k">① 前向</span>（样本 #0，更新前参数）　a<sub>输入</sub> = ' + ain.toFixed(4) +
+      '　→　z = ' + z.toFixed(4) + '　→　a = ' + S.net.actName + '(z) = ' + a.toFixed(4) + '<br>' +
+      '<span class="o">② 单样本梯度</span>（样本 #0，仅演示链式法则）　∂L/∂w|<sub>样本0</sub> = δ · a<sub>输入</sub> = <b>' + gSingle.toFixed(5) + '</b><br>' +
+      '<span class="g">③ 实际用于更新的梯度</span>（全批量 N = ' + S.last.N + ' 的平均）　g = (1/N)·Σ<sub>k</sub> δ<sub>k</sub>·a<sub>k</sub> = <b>' + g.toFixed(5) + '</b>' +
+      '　<span class="r">② 与 ③ 是两个不同口径，不可混用</span><br>' +
+      '<span class="g">④ 权重更新</span>（全批量口径，η = ' + lr.toFixed(2) + ' 为本步实际使用值）　w<sub>前</sub> = ' + wBefore.toFixed(4) +
+      '　−　η × g = ' + lr.toFixed(2) + ' × ' + g.toFixed(5) +
+      '　→　w<sub>后</sub> = <b>' + formula.toFixed(4) + '</b>' +
+      '　实际参数 = <b>' + wAfter.toFixed(4) + '</b>' +
+      '　偏差 = ' + dev.toExponential(1) +
+      (dev < 1e-9 ? '　<b style="color:var(--green)">✓ 与实际参数一致</b>' : '　<span class="r">⚠ 与实际参数不一致</span>') +
+      (Math.abs(g) < 1e-4 ? '<br><span class="r">提示：本步梯度接近 0，这条边几乎不更新</span>' : '') +
+      lrNote();
+    return;
+  }
+  var L = S.net.sizes.length;
+  var wB = S.last.prev.W[1][0][0], wA = S.net.W[1][0][0], gA = S.last.gW[1][0][0];
+  var gS = s.delta[1][0] * s.a[0][0];
+  el.innerHTML =
+    '<b>样本 #0</b>　x = (' + s.x[0].toFixed(3) + ', ' + s.x[1].toFixed(3) + ')　真实标签 y = ' + s.y + '　（第 ' + S.step + ' 步，未选中连线时显示默认链路）</b><br>' +
+    '<span class="k">前向</span>　z₁ = W₁·x + b₁ = ' + s.z[1][0].toFixed(4) +
+    '　→　a₁ = ' + S.net.actName + '(z₁) = ' + s.a[1][0].toFixed(4) + '<br>' +
+    '<span class="k">前向</span>　输出 z = ' + s.z[L-1][0].toFixed(4) +
+    '　→　p = sigmoid(z) = <b>' + s.p.toFixed(4) + '</b><br>' +
+    '<span class="r">损失</span>　L = −[y·log p + (1−y)·log(1−p)] = ' + S.last.loss.toFixed(4) + '　（全批量 N = ' + S.last.N + ' 的平均损失）<br>' +
+    '<span class="o">反向</span>　δ<sub>输出</sub> = p − y = ' + s.delta[L-1][0].toFixed(4) +
+    '　→　δ₁ = (W₂ᵀ·δ<sub>输出</sub>) ⊙ ' + S.net.actName + '′(z₁) = ' + s.delta[1][0].toFixed(4) + '<br>' +
+    '<span class="o">单样本梯度</span>（样本 #0，仅演示链式法则）　∂L/∂W₁[0][0]|<sub>样本0</sub> = δ₁ · x₀ = <b>' + gS.toFixed(5) + '</b><br>' +
+    '<span class="g">全批量平均梯度</span>（实际用于更新）　g = <b>' + gA.toFixed(5) + '</b>' +
+    '　<span class="r">与上行的单样本梯度口径不同</span><br>' +
+    '<span class="g">权重更新</span>　η（本步实际使用）= ' + stepLr().toFixed(2) +
+    '　→　W₁[0][0]：' + wB.toFixed(4) + ' → <b>' + wA.toFixed(4) + '</b>' +
+    '　（校验 |w后 − (w前 − η·g)| = ' + Math.abs(wA - (wB - stepLr() * gA)).toExponential(1) + '）' +
+    lrNote();
+}
+
+function renderPhase(){
+  var el = document.getElementById('phase');
+  var out;
+  if(!S.last){ out = '准备好了就点左边「播放」开始训练，或点「单步」一次走一小步看清楚。'; }
+  else{
+    var t = animT();
+    if(t < PH.fwdEnd) out = '<b>① 前向传播</b>　激活值从输入层流向输出层，蓝色脉冲代表 a = σ(W·a + b) 逐步算出。<span style="color:var(--blue)">大白话：把题目传进网络，让它先猜一个答案。</span>';
+    else if(t < PH.lossEnd) out = '<b>② 计算损失</b>　p = ' + S.last.sample.p.toFixed(4) + '，与真实标签 ' + S.last.sample.y + ' 对比得到 L = ' + S.last.loss.toFixed(4) + '。<span style="color:var(--blue)">大白话：看看这个答案离正确答案差了多远。</span>';
+    else if(t < PH.bwdEnd) out = '<b>③ 反向传播</b>　橙色脉冲倒流：δ<sub>输出</sub> = p − y，逐层乘以 Wᵀ 和激活函数导数，算出每条边的 ∂L/∂w。<span style="color:var(--blue)">大白话：回头找出是哪几条线把答案带偏了。</span>';
+    else out = '<b>④ 更新权重</b>　w ← w − η·∂L/∂w（本步实际使用 η = ' + stepLr().toFixed(2) + '），梯度范数 ' + S.last.gnorm.toFixed(3) + '。<span style="color:var(--blue)">大白话：把带偏的线轻轻拧一拧，下次少犯错。</span>';
+    out += '<span style="color:var(--muted)"> ' + animModeText() + '</span>';
+  }
+  /* 脏检查：同一训练步内文本不变时不重写 innerHTML（修复 C4 的每帧开销） */
+  if(el.dataset.last !== out){ el.dataset.last = out; el.innerHTML = out; }
+}
+
+function drawAll(){ drawNet(); drawLoss(); drawBound(); }
+function loop(){ drawNet(); renderPhase(); requestAnimationFrame(loop); }
+
+/* ---------- 交互 ---------- */
+document.getElementById('play').onclick = function(){
+  var b = this;
+  if(S.playing){ clearInterval(S.timer); S.playing = false; b.textContent = '播放'; b.classList.add('primary'); return; }
+  S.playing = true; b.textContent = '暂停'; b.classList.remove('primary');
+  syncAnimMode(false);
+  S.timer = setInterval(function(){ doStep(false); }, stepDelay());
+};
+document.getElementById('speed').oninput = function(){
+  document.getElementById('spv').textContent = ['很慢','慢','中','快','极快'][this.value - 1];
+  syncAnimMode(false);
+  if(S.playing){ clearInterval(S.timer); S.timer = setInterval(function(){ doStep(false); }, stepDelay()); }
+};
+document.getElementById('lr').oninput = function(){
+  S.userLr = true;
+  syncLrLabel();            /* 标签永远来自滑块的真实值 */
+  renderSuggest(); renderMath();
+};
+document.getElementById('step').onclick = function(){ if(S.playing) document.getElementById('play').onclick.call(document.getElementById('play')); doStep(true); };
+document.getElementById('reset').onclick = function(){ build(); };
+document.getElementById('view').onclick = function(){ setView(S.view === 'weight' ? 'grad' : 'weight'); };
+document.getElementById('applyPreset').onclick = applyPresetNow;
+document.getElementById('ds').onchange  = onDataOrActChange;
+document.getElementById('act').onchange = onDataOrActChange;
+document.getElementById('arch').onchange = function(){ S.userArch = true; build(); };
+
+CV.net.addEventListener('mousemove', function(e){
+  var r = CV.net.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  var best = null, bd = 9;
+  for(var l = 1; l < S.net.sizes.length; l++)
+    for(var j = 0; j < S.net.sizes[l]; j++)
+      for(var i = 0; i < S.net.sizes[l-1]; i++){
+        var p0 = nodePos[l-1][i], p1 = nodePos[l][j];
+        var vx = p1.x - p0.x, vy = p1.y - p0.y, len2 = vx*vx + vy*vy || 1;
+        var t = ((mx - p0.x) * vx + (my - p0.y) * vy) / len2;
+        t = Math.max(0, Math.min(1, t));
+        var dx = p0.x + vx * t - mx, dy = p0.y + vy * t - my, dist = Math.sqrt(dx*dx + dy*dy);
+        if(dist < bd){ bd = dist; best = { l:l, j:j, i:i }; }
+      }
+  S.hover = best;
+  CV.net.style.cursor = best ? 'pointer' : 'default';
+});
+CV.net.addEventListener('click', function(){ S.pick = S.hover; renderMath(); drawNet(); });
+window.addEventListener('resize', drawAll);
+
+/* ================= 教学模式（V1.1）：五幕教学流程 + 交互实验卡 =================
+   设计为纯增量：只调用已有的 build / doStep / stopPlay / trainStep，不去改数学层，
+   也不改变自由实验模式的任何已有行为。退出教学模式后一切照旧。 */
+var TM = { on:false, done:false, act:0, chosen:-1, answered:false, live:{}, cardState:{}, timer:null };
+
+function dsName(v){ return ({ xor:'XOR 异或', circle:'同心圆', spiral:'双螺旋' })[v] || v; }
+
+/* 文案允许写成函数：凡是要跟着当前状态变的说明，一律动态生成，
+   不把某一次运行的偶然结果写成「所有配置都成立」的事实（修复 R4）。 */
+function txtOf(v){ return typeof v === 'function' ? v() : v; }
+
+/* 只做前向推理，不更新参数——用于「当前准确率 / 当前损失」这类只读指标 */
+function evalAcc(net, data){
+  var N = data.X.length, loss = 0, correct = 0, k;
+  for(k = 0; k < N; k++){
+    var f = forward(net, data.X[k]);
+    var p = Math.min(1 - 1e-9, Math.max(1e-9, f.a[f.a.length - 1][0]));
+    loss += -(data.Y[k] * Math.log(p) + (1 - data.Y[k]) * Math.log(1 - p));
+    if(((p >= 0.5) ? 1 : 0) === data.Y[k]) correct++;
+  }
+  return { loss: loss / N, acc: correct / N };
+}
+
+/* 偏置全部清零：用于「如果去掉偏置会怎样」实验（每次更新后清零，等效于无偏置网络） */
+function zeroBias(net){
+  for(var l = 1; l < net.sizes.length; l++)
+    for(var j = 0; j < net.sizes[l]; j++) net.b[l][j] = 0;
+  return net;
+}
+
+/* 干净地跑一次完整训练（不经过界面动画），用于教学实验与实验卡。
+   固定种子 20261009（与 build() 一致），因此结果可复现。 */
+function runQuiet(cfg, steps){
+  var n = cfg.ds === 'spiral' ? 160 : 200;
+  setSeed(20261009);
+  var data = makeDataset(cfg.ds, n);
+  var sizes = [2].concat(cfg.arch.split(',').map(Number), [1]);
+  var net = initNet(sizes, cfg.act);
+  var e0 = evalAcc(net, data);
+  var hist = [], r = null, i = 0;
+  for(i = 0; i < steps; i++){
+    r = trainStep(net, data, cfg.lr);
+    if(cfg.noBias) zeroBias(net);
+    hist.push(r.loss);
+    if(!isFinite(r.loss)) break;
+  }
+  var e1 = evalAcc(net, data);
+  return { cfg: cfg, steps: i, hist: hist, net: net, data: data, last: r,
+           loss0: e0.loss, loss1: e1.loss, acc0: e0.acc, acc1: e1.acc,
+           diverged: !isFinite(e1.loss) || e1.loss > e0.loss * 1.02 };
+}
+
+function verdict(r){
+  if(!isFinite(r.loss1)) return '数值发散（NaN / Inf）';
+  if(r.loss1 > r.loss0 * 1.02) return '损失上升，未收敛';
+  if(r.loss1 < r.loss0 * 0.5)  return '损失明显下降';
+  return '略有下降';
+}
+
+/* 把一次 runQuiet 的结果摆到界面上：参数面板同步到实验配置，
+   网络图 / 损失曲线 / 决策边界 / 统计全部来自这次真实训练。 */
+function applyRes(res){
+  stopPlay();
+  document.getElementById('ds').value   = res.cfg.ds;
+  document.getElementById('arch').value = res.cfg.arch;
+  document.getElementById('act').value  = res.cfg.act;
+  setLr(res.cfg.lr);
+  S.net = res.net; S.data = res.data;
+  S.lossHist = res.hist.slice(-4000); S.step = res.steps; S.last = res.last;
+  S.pick = null; S.hover = null;
+  updateStats(res.last); renderSuggest(); drawAll();
+}
+
+function uiCfg(){
+  return { ds: document.getElementById('ds').value, arch: document.getElementById('arch').value,
+           act: document.getElementById('act').value, lr: lrValue() };
+}
+function cfgText(c){
+  return dsName(c.ds) + ' / ' + c.act + ' / 2-' + c.arch.split(',').join('-') + '-1 / η=' + c.lr +
+         (c.noBias ? ' / 无偏置' : '');
+}
+/* 教学幕内改配置：尊重用户手动改过的学习率与网络结构 */
+function setCfg(o){
+  if(o.ds)   document.getElementById('ds').value = o.ds;
+  if(o.arch && !S.userArch) document.getElementById('arch').value = o.arch;
+  if(o.act)  document.getElementById('act').value = o.act;
+  if(o.lr != null && !S.userLr) setLr(o.lr);
+  if(o.speed) document.getElementById('speed').value = o.speed;
+}
+function setSpeed(v){ document.getElementById('speed').value = v; document.getElementById('speed').oninput(); }
+function playToggle(){ document.getElementById('play').onclick.call(document.getElementById('play')); }
+function setView(v){
+  S.view = v;
+  var b = document.getElementById('view');
+  b.textContent = v === 'grad' ? '权重视图' : '梯度视图';
+  b.classList.toggle('on', v === 'grad');
+  updateViewTip(); drawNet();
+}
+function playFor(ms){
+  if(TM.timer) clearTimeout(TM.timer);
+  if(!S.playing) playToggle();
+  TM.timer = setTimeout(function(){ if(S.playing) playToggle(); }, ms);
+}
+
+/* ---------- 五幕教学流程 ---------- */
+var TEACH = [
+  {
+    title: '神经网络为什么会预测错误',
+    goal: '看懂「一个还没训练过的网络」长什么样：随机权重、输出接近 0.5、决策边界一团乱麻。',
+    desc: '网络结构 2 → 8 → 8 → 1：输入两个坐标，输出一个 0~1 的概率 p；p ≥ 0.5 判蓝类，否则红类。' +
+          '权重是均值为 0 的小随机数，所以它一开始什么都不懂。',
+    todo: '点「单步」走一步，或点「播放 5 秒」看准确率怎么从抛硬币开始往上爬。',
+    /* 实测依据（20 个随机种子，XOR + tanh + 2-8-8-1，未训练）：
+       初始损失 0.7000 ~ 1.0732（均值 0.7920），初始准确率 45.0% ~ 58.5%（均值 49.6%）。
+       默认种子 20261009 这一次是 0.9261 / 45.0%，所以「约 0.69 / 约 50%」不能写成普遍事实。 */
+    observe: function(){
+      if(S.step === 0){
+        var e = evalAcc(S.net, S.data);
+        return '未训练时，输出层输入接近 0，p 平均在 0.5 附近，所以损失大致落在 ln2 ≈ 0.69 附近、' +
+               '准确率大致在 50% 附近；但具体数字取决于这一次随机初始化（本幕配置实测 20 个随机种子：' +
+               '初始损失 0.70 ~ 1.07，准确率 45.0% ~ 58.5%）。' +
+               '本次初始化的真实值是损失 ' + e.loss.toFixed(4) + '、准确率 ' + (e.acc * 100).toFixed(1) +
+               '% —— 一律以右侧实时数据为准。';
+      }
+      return '已经训练过就不是「瞎猜」了：损失与准确率会随步数变化，右侧实时数据是当前的真实值；' +
+             '想再看一次未训练的样子，点「重置网络」。';
+    },
+    setup: function(){ setCfg({ ds:'xor', arch:'8,8', act:'tanh', lr:0.5, speed:3 }); build(); },
+    actions: [
+      { label:'单步',        fn:function(){ doStep(true); } },
+      { label:'播放 5 秒',   fn:function(){ playFor(5000); } },
+      { label:'重置网络',    fn:function(){ build(); } }
+    ],
+    live: function(){
+      var e = evalAcc(S.net, S.data);
+      return '当前步数 <b>' + S.step + '</b>；此刻损失 <b>' + e.loss.toFixed(4) + '</b>、准确率 <b>' +
+             (e.acc * 100).toFixed(1) + '%</b>。' +
+             (S.step === 0 ? '（未训练：输出层输入平均接近 0 → p 平均 ≈ 0.5 → 大致相当于抛硬币；' +
+                             '单个样本的 p 可能差很远，同层也会有明显不同的激活值）' : '');
+    },
+    quiz: {
+      q: '一个刚初始化、还没训练的网络，对二分类任务的准确率最接近哪个值？',
+      opts: ['接近 100%——随机权重已经够用了', '接近 50%——相当于随机猜', '接近 0%——全部预测反了'],
+      ans: 1,
+      why: function(){
+        var e = evalAcc(S.net, S.data);
+        return '权重取自均值 0 的小随机分布，输出层 sigmoid 的平均输入接近 0，于是 p 平均 ≈ 0.5；' +
+               '以 0.5 为阈值判断时，正确与错误大致各占一半（是「大致」，不是精确的 50%：' +
+               '本幕配置实测 20 个随机种子，初始准确率在 45.0% ~ 58.5% 之间）。' +
+               '当前界面实测准确率 ' + (e.acc * 100).toFixed(1) +
+               '%（你也可以点「重置网络」回到未训练状态再看一次）。';
+      }
+    }
+  },
+  {
+    title: '前向传播：数据怎么从输入流到输出',
+    goal: '把 z = W·a + b 与 a = φ(z) 这两步，和界面上真实跳动的数字对上。',
+    desc: '蓝色脉冲从输入层流向输出层。节点里写的数字就是该神经元当前的激活值 a；' +
+          '下方「链式法则数值展开」给出样本 #0 的 z 与 a。输出层固定用 sigmoid，是为了和二元交叉熵损失配套。',
+    todo: '把速度调到「慢」，用「单步」一步一看；再把鼠标移到连线上点击，看这条边的完整数值链路。',
+    observe: '每走一步，节点内的数字都会变——它们就是当前样本在这一层的真实输出，不是动画效果。',
+    setup: function(){ stopPlay(); setSpeed(2); setView('weight'); },
+    actions: [
+      { label:'设为慢速', fn:function(){ setSpeed(2); } },
+      { label:'单步',     fn:function(){ doStep(true); } },
+      { label:'播放',     fn:function(){ playToggle(); } }
+    ],
+    live: function(){
+      var f = forward(S.net, S.data.X[0]), L = S.net.sizes.length;
+      return '样本 #0：x = (' + S.data.X[0][0].toFixed(3) + ', ' + S.data.X[0][1].toFixed(3) + ')，真实标签 y = ' + S.data.Y[0] + '<br>' +
+             'z₁[0] = ' + f.z[1][0].toFixed(4) + '　→　a₁[0] = ' + S.net.actName + '(z₁[0]) = ' + f.a[1][0].toFixed(4) + '<br>' +
+             '输出 z = ' + f.z[L-1][0].toFixed(4) + '　→　p = sigmoid(z) = <b>' + f.a[L-1][0].toFixed(4) + '</b>';
+    },
+    quiz: {
+      q: '前向传播中，隐藏层神经元的激活值 a 是怎么算出来的？',
+      opts: ['a = W·a上一层 + b，不再经过激活函数',
+             '先 z = W·a上一层 + b，再 a = φ(z)',
+             'a = φ(W·a上一层)，全程不加偏置'],
+      ans: 1,
+      why: '先做线性组合得到 z（这一步包含偏置 b），再经过激活函数 φ 得到 a。如果少了 φ，' +
+           '整个网络会退化成一个线性变换，无论堆多少层都学不会 XOR。'
+    }
+  },
+  {
+    title: '反向传播：误差怎么倒流回去',
+    goal: '把 δ输出 = p − y 和链式法则，与面板里 w前 / g / w后 三个真实数字对上。',
+    desc: '橙色脉冲从输出层倒流回输入层。逐层 δ = (Wᵀ·δ上层) ⊙ φ′(z)，每条边 ∂L/∂w = δ · a输入。' +
+          '进入本幕时界面已自动切到梯度视图，并帮你选中了 W₁[0][0] 这条边。',
+    todo: '点「单步」走一步，然后看下方面板；再点其他连线，对比不同边的梯度大小。',
+    observe: '面板把两种梯度口径分开了：② 是样本 #0 的单样本梯度（演示链式法则），' +
+             '③ 是全部 N 个样本的平均梯度（真正用于更新权重的那个）。',
+    setup: function(){ stopPlay(); setSpeed(1); setView('grad'); S.pick = { l:1, j:0, i:0 }; renderMath(); drawNet(); },
+    actions: [
+      { label:'单步',        fn:function(){ doStep(true); } },
+      { label:'切权重视图',  fn:function(){ setView(S.view === 'grad' ? 'weight' : 'grad'); } },
+      { label:'清除选中',    fn:function(){ S.pick = null; renderMath(); drawNet(); } }
+    ],
+    live: function(){
+      if(!S.last) return '尚未训练：点「单步」后，这里会显示 δ 与梯度的真实数值。';
+      var s2 = S.last.sample, L = S.net.sizes.length;
+      var wB = S.last.prev.W[1][0][0], wA = S.net.W[1][0][0], g = S.last.gW[1][0][0];
+      return '第 ' + S.step + ' 步（样本 #0）：p = ' + s2.p.toFixed(4) + '，y = ' + s2.y +
+             '　→　δ输出 = p − y = <b>' + s2.delta[L-1][0].toFixed(5) + '</b><br>' +
+             'δ₁[0] = (W₂ᵀ·δ输出) ⊙ ' + S.net.actName + '′(z₁[0]) = ' + s2.delta[1][0].toFixed(5) + '<br>' +
+             'W₁[0][0]：w前 ' + wB.toFixed(4) + '，全批量梯度 g = ' + g.toFixed(5) +
+             '，η（本步实际使用）= ' + stepLr().toFixed(2) + '　→　w后 <b>' + wA.toFixed(4) + '</b>';
+    },
+    quiz: {
+      q: '本教具中，输出层的误差项 δ输出 等于什么？',
+      opts: ['δ = y − p', 'δ = p − y', 'δ = p · y'],
+      ans: 1,
+      why: '损失用二元交叉熵 L = −[y·log p + (1−y)·log(1−p)]，输出层用 sigmoid，两者对 z 求导后恰好抵消成 p − y。' +
+           '这也是为什么输出层不跟隐藏层共用 tanh / ReLU。可以点开任意一条连线，' +
+           '在面板 ② 行核对单样本的 δ·a输入。'
+    }
+  },
+  {
+    title: '学习率实验：越大越好吗？',
+    goal: '用同一组初始权重，横向对比三个学习率的真实训练结果。',
+    desc: '三个按钮都从固定随机种子（20261009）重新初始化并训练 200 步，因此结果可复现、可直接对比。' +
+          'η 太大时一步就跨过谷底，损失不降反升。',
+    todo: '依次点三个按钮，看右侧损失曲线的形状，以及这里给出的损失与准确率数字。',
+    observe: function(){
+      return 'η = 0.05 下降很慢（200 步后损失仍高）；η = 0.5 稳定下降；η = 20 会让损失显著上升、' +
+             '准确率掉到 50% 附近。反直觉的一点：本配置下 η = 5 依旧 0/30 未收敛' +
+             '（30 个随机种子平均损失 0.0346，η=0.5 是 0.0765），说明「放大一点」未必立刻变糟；' +
+             '但个体差异也跟着变大（η=5 最差 0.2894，η=0.5 最差 0.1278）。' +
+             '真正出问题是在 η ≳ 10：η=10 已有 19/30 未收敛，η=20 是 30/30（损失 2.36 ~ 11.29）。' +
+             '所以结论是定性的：既不是越大越好，也不是越小越好 —— 而且 η=20 已进入混沌区，' +
+             '同一份代码只改一个 1e-15 量级的权重，最终损失都可能从 3.89 变成 9.64；' +
+             '换浏览器也可能不同。记结论，不要记数字。';
+    },
+    setup: function(){ stopPlay(); setCfg({ ds:'xor', arch:'8,8', act:'tanh', lr:0.5 }); build(); },
+    actions: [
+      { label:'η=0.05 跑 200 步', fn:function(){ runLrDemo(0.05, 200); } },
+      { label:'η=0.50 跑 200 步', fn:function(){ runLrDemo(0.5, 200); } },
+      { label:'η=20.0 跑 200 步', fn:function(){ runLrDemo(20.0, 200); } }
+    ],
+    live: function(){
+      var r = TM.live.lr;
+      if(!r) return '点上面任意一个按钮：会用同一组初始权重（种子固定）从零训练 200 步，然后在这里给出真实结果。';
+      return 'η = ' + r.cfg.lr.toFixed(2) + '，' + r.steps + ' 步<br>损失 ' + r.loss0.toFixed(4) + ' → ' +
+             r.loss1.toFixed(4) + '　准确率 ' + (r.acc0 * 100).toFixed(1) + '% → ' + (r.acc1 * 100).toFixed(1) +
+             '%<br>判定：<b>' + verdict(r) + '</b>';
+    },
+    quiz: {
+      q: '学习率调得越大，训练就一定越快越好吗？',
+      opts: ['是，越大收敛越快', '不是，过大会越过极小点，导致损失上升甚至发散', '学习率不影响收敛，只影响速度'],
+      ans: 1,
+      why: function(){
+        var r = TM.live.lr;
+        return '梯度下降只用一阶近似，步长太大就会在谷底两侧来回跳过，损失不降反升。' +
+               '实测（XOR + tanh + 2-8-8-1，200 步，30 个随机种子）：η=0.5 → 0/30 未收敛，平均损失 0.0765；' +
+               'η=5 → 0/30，平均 0.0346；η=10 → 19/30 未收敛，平均 3.3790；η=20 → 30/30 未收敛，平均 8.4420。' +
+               '也就是说：适度调大不一定更差，越过分寸才崩；而 η=20 已进入混沌区，' +
+               '同一份代码改一个 1e-15 量级的权重，最终损失都可能从 3.89 变成 9.64，不要记具体数字。' +
+               (r ? '你刚才跑的 η = ' + r.cfg.lr.toFixed(2) + '：损失 ' + r.loss0.toFixed(4) + ' → ' + r.loss1.toFixed(4) +
+                    '（' + verdict(r) + '）。' : '点上面的按钮可以亲自跑一遍。') +
+               '本教具不承诺任何学习率「必定收敛」——它与数据集、网络结构、初始化都有关。';
+      }
+    }
+  },
+  {
+    title: '决策边界生长',
+    goal: '看分类边界随训练一步步「长」成正确形状，理解数据集难度与网络容量的关系。',
+    desc: 'XOR 一条直线切不开、同心圆需要画一个环、双螺旋需要高频弯曲的曲线——' +
+          '越复杂的边界，越需要更大的网络和更多的训练步数。',
+    todo: '先选数据集，再点「从零训练 N 步」。你也可以自己改激活函数和学习率，' +
+          '界面不会静默覆盖你手动改过的设置。',
+    observe: '右侧决策边界从一片模糊逐渐分化出形状；实时准确率同步变化。' +
+             '双螺旋建议用 2-12-12-1 并跑到 3000 步以上（实测 2-8-8-1 + 1000 步仅 8/30 次达到 90%）。',
+    setup: function(){ stopPlay(); setCfg({ ds:'xor', act:'tanh' }); build(); },
+    actions: [
+      { label:'XOR',    fn:function(){ setDsTeach('xor'); } },
+      { label:'同心圆', fn:function(){ setDsTeach('circle'); } },
+      { label:'双螺旋', fn:function(){ setDsTeach('spiral'); } },
+      { label:'从零训练 300 步',  fn:function(){ trainFresh(300); } },
+      { label:'从零训练 3000 步', fn:function(){ trainFresh(3000); } }
+    ],
+    live: function(){
+      var e = evalAcc(S.net, S.data);
+      return '数据集 <b>' + dsName(document.getElementById('ds').value) + '</b>，当前步数 <b>' + S.step + '</b><br>' +
+             '此刻准确率 <b>' + (e.acc * 100).toFixed(1) + '%</b>、损失 ' + e.loss.toFixed(4) +
+             (TM.live.before != null ? '　（本轮训练前 ' + (TM.live.before * 100).toFixed(1) + '% → 训练后 ' +
+               (TM.live.after * 100).toFixed(1) + '%）' : '');
+    },
+    quiz: {
+      q: '为什么双螺旋比 XOR 更难学？',
+      opts: ['因为双螺旋的样本点更多',
+             '因为它的类别边界是高频弯曲的曲线，小网络表达不出来',
+             '因为它必须换一个激活函数才能学'],
+      ans: 1,
+      why: '双螺旋要在二维平面上画出高频螺旋形边界。实测：2-8-8-1 + 1000 步，30 个随机种子里只有 8 次达到 90%；' +
+           '换成 2-12-12-1 + 3000 步是 30/30。容量和训练步数都得加，而且双螺旋 + Sigmoid 目前没有可靠预设。'
+    }
+  }
+];
+
+function setDsTeach(v){
+  document.getElementById('ds').value = v;
+  onDataOrActChange();          /* 沿用既有逻辑：用户手动改过 lr / 结构时不会覆盖 */
+  TM.live.before = null; TM.live.after = null;
+  renderTeach();
+}
+function trainFresh(n){
+  TM.live.before = evalAcc(S.net, S.data).acc;
+  var res = runQuiet(uiCfg(), n);
+  applyRes(res);
+  TM.live.after = res.acc1;
+  renderTeach();
+}
+function runLrDemo(lr, steps){
+  var res = runQuiet({ ds:'xor', arch:'8,8', act:'tanh', lr:lr }, steps);
+  TM.live.lr = res;
+  applyRes(res);
+  renderTeach();
+}
+
+/* ---------- 教学模式渲染 ---------- */
+function renderTeach(){
+  var el = document.getElementById('teachCard');
+  if(!el) return;
+  if(TM.done){
+    el.innerHTML =
+      '<div class="teach-top"><h3>五幕教学完成 ✓</h3><span class="badge">教学模式</span></div>' +
+      '<div class="tsec" style="margin-top:10px">你已经走完：① 为什么预测错误 → ② 前向传播 → ③ 反向传播 → ' +
+      '④ 学习率实验 → ⑤ 决策边界生长。<br>接下来可以：退出教学模式自由折腾参数，' +
+      '或者用下面的实验卡继续做「如果…会怎样」的对照实验。</div>' +
+      '<div class="teach-actions"><button id="tRestart">重新开始</button>' +
+      '<button id="tExit">退出教学模式</button></div>';
+    document.getElementById('tRestart').onclick = function(){ teachGo(0); };
+    document.getElementById('tExit').onclick = teachExit;
+    return;
+  }
+  var a = TEACH[TM.act], dots = '', i;
+  for(i = 0; i < TEACH.length; i++)
+    dots += '<i class="' + (i === TM.act ? 'on' : (i < TM.act ? 'done' : '')) + '"></i>';
+  var acts = '';
+  for(i = 0; i < a.actions.length; i++) acts += '<button data-act="' + i + '">' + a.actions[i].label + '</button>';
+  var opts = '';
+  for(i = 0; i < a.quiz.opts.length; i++)
+    opts += '<label class="opt"><input type="radio" name="qz" value="' + i + '"' +
+            (TM.chosen === i ? ' checked' : '') + '>' + a.quiz.opts[i] + '</label>';
+  var fb = '';
+  if(TM.answered){
+    var ok = TM.chosen === a.quiz.ans;
+    var why = typeof a.quiz.why === 'function' ? a.quiz.why() : a.quiz.why;
+    fb = '<div class="fb on ' + (ok ? 'ok' : 'no') + '"><b>' + (ok ? '✓ 答对了' : '✗ 再想想') +
+         '</b>　正确答案：' + a.quiz.opts[a.quiz.ans] + '<br>' + why + '</div>';
+  }
+  el.innerHTML =
+    '<div class="teach-top"><h3>第 ' + (TM.act + 1) + ' 幕 · ' + a.title + '</h3>' +
+    '<span class="badge">教学模式 · 共 ' + TEACH.length + ' 幕</span><div class="dots">' + dots + '</div></div>' +
+    '<div class="tgrid">' +
+      '<div class="tsec"><span class="t">教学目标</span>' + txtOf(a.goal) + '</div>' +
+      '<div class="tsec"><span class="t">说明</span>' + txtOf(a.desc) + '</div>' +
+      '<div class="tsec"><span class="t">你可以做什么</span>' + txtOf(a.todo) + '</div>' +
+      '<div class="tsec"><span class="t">你会看到什么（实时）</span><span id="tLive"></span></div>' +
+      '<div class="tsec"><span class="t">本幕要抓住的现象</span><span id="tObs">' + txtOf(a.observe) + '</span></div>' +
+    '</div>' +
+    '<div class="teach-actions">' + acts +
+      '<button id="tPrev"' + (TM.act === 0 ? ' disabled style="opacity:.45"' : '') + '>上一幕</button>' +
+      '<button id="tNext"' + (TM.answered ? ' class="primary"' : ' disabled style="opacity:.45"') + '>' +
+        (TM.act === TEACH.length - 1 ? '完成教学' : '下一幕') + '</button>' +
+      '<button id="tRestart">重新开始</button>' +
+      '<button id="tExit">退出教学模式</button>' +
+    '</div>' +
+    '<div class="quiz"><div class="q"><b>知识检查点（答完才能进入下一幕）</b>　' + a.quiz.q + '</div>' +
+      opts + '<button id="tSubmit" style="margin-top:6px;max-width:140px">提交答案</button>' + fb + '</div>';
+
+  var bs = el.querySelectorAll('[data-act]');
+  for(i = 0; i < bs.length; i++)
+    bs[i].onclick = function(){ TEACH[TM.act].actions[+this.getAttribute('data-act')].fn(); };
+  document.getElementById('tPrev').onclick = function(){ if(TM.act > 0) teachGo(TM.act - 1); };
+  document.getElementById('tNext').onclick = function(){
+    if(!TM.answered) return;
+    if(TM.act < TEACH.length - 1) teachGo(TM.act + 1); else { TM.done = true; renderTeach(); }
+  };
+  document.getElementById('tRestart').onclick = function(){ teachGo(0); };
+  document.getElementById('tExit').onclick = teachExit;
+  document.getElementById('tSubmit').onclick = function(){
+    var rs = el.querySelectorAll('input[name=qz]'), pick = -1;
+    for(var k = 0; k < rs.length; k++) if(rs[k].checked) pick = +rs[k].value;
+    if(pick < 0){ var f = document.getElementById('tFb'); f.className = 'fb on no'; f.innerHTML = '先选一个答案再提交。'; return; }
+    TM.chosen = pick; TM.answered = true; renderTeach();
+  };
+  renderTeachLive(true);
+}
+
+/* 实时数据块：由 updateStats / build 驱动，带脏检查，避免每帧重排 */
+function renderTeachLive(force){
+  if(!TM.on || TM.done) return;
+  var el = document.getElementById('tLive');
+  if(!el) return;
+  var txt = TEACH[TM.act].live();
+  if(force || el.dataset.last !== txt){ el.dataset.last = txt; el.innerHTML = txt; }
+  /* 「本幕要抓住的现象」可能随状态变化（例如第 1 幕的未训练 / 已训练两种说法），
+     一起刷新，避免训练开始后这段说明还停在旧状态（修复 R4 的连带问题） */
+  var ob = document.getElementById('tObs');
+  if(ob){
+    var ot = txtOf(TEACH[TM.act].observe);
+    if(force || ob.dataset.last !== ot){ ob.dataset.last = ot; ob.innerHTML = ot; }
+  }
+}
+
+function teachGo(i){
+  TM.act = i; TM.answered = false; TM.chosen = -1; TM.live = {}; TM.done = false;
+  if(TM.timer){ clearTimeout(TM.timer); TM.timer = null; }
+  TEACH[i].setup();
+  renderTeach();
+}
+/* 模式按钮高亮：由 JS 显式维护，而不是只写在 HTML 的 class 属性里 */
+function setModeBar(){
+  document.getElementById('mFree').classList.toggle('on', !TM.on);
+  document.getElementById('mTeach').classList.toggle('on', TM.on);
+}
+function teachEnter(){
+  TM.on = true; TM.done = false;
+  document.getElementById('teachCard').classList.add('on');
+  document.getElementById('cardWrap').classList.add('on');
+  setModeBar();
+  teachGo(0); renderCards();
+}
+function teachExit(){
+  TM.on = false; TM.done = false;
+  if(TM.timer){ clearTimeout(TM.timer); TM.timer = null; }
+  stopPlay();
+  S.pick = null;
+  /* 教学模式为了讲课会临时改掉一些显示状态（第 3 幕切梯度视图、第 2/3 幕把速度调慢）。
+     退出时把它们恢复成自由实验模式的默认值，避免用户回到自由模式后困惑；
+     数据 / 网络 / 参数全部保留，方便接着研究刚才跑出来的结果（修复 R9）。 */
+  if(S.view !== 'weight') setView('weight');
+  if(String(document.getElementById('speed').value) !== '3') setSpeed(3);
+  syncLrLabel();
+  document.getElementById('teachCard').classList.remove('on');
+  document.getElementById('cardWrap').classList.remove('on');
+  setModeBar();
+  renderMath(); drawNet();
+}
+
+/* ---------- 「如果…会怎样」实验卡 ---------- */
+var CARDS = [
+  { q:'如果学习率过大，会发生什么？',
+    opts:['损失下降得更快，效果更好','损失不再下降，甚至上升或数值发散','完全没有区别'],
+    ans:1, steps:200,
+    base:{ ds:'xor', arch:'8,8', act:'tanh', lr:0.5 },
+    exp: { ds:'xor', arch:'8,8', act:'tanh', lr:20.0 },
+    /* why 写成函数时接收本次两组真实结果 (base, exp)：数字一律来自这次运行，
+       结论一律写成定性描述 —— 高学习率这类敏感配置的末值本身就不稳定（修复 R5）。 */
+    why: function(b, e){
+      return '梯度下降只用一阶近似，步长过大就会越过极小点、在谷底两侧来回横跳，损失上升。' +
+             '本次实测（同一随机种子，' + b.steps + ' 步）：η=' + b.cfg.lr + ' 损失 ' + b.loss1.toFixed(4) +
+             ' / 准确率 ' + (b.acc1 * 100).toFixed(1) + '%，η=' + e.cfg.lr + ' 损失 ' + e.loss1.toFixed(4) +
+             ' / 准确率 ' + (e.acc1 * 100).toFixed(1) + '%。' +
+             '结论是定性的：η 过大 → 训练不稳定、损失显著上升、准确率明显下降。' +
+             '<b>请不要记这些具体数字</b>：这个配置已进入混沌区，同一台机器同一浏览器，' +
+             '只把某个权重改动 1e-15，最终损失就会从 3.89 变成 9.64；换浏览器 / 换 JS 引擎也会不同。' +
+             '30 个随机种子实测（200 步）：η ≤ 5 时 0/30 未收敛，η=10 是 19/30，η=20 是 30/30' +
+             '（损失 2.36 ~ 11.29，准确率 45.5% ~ 62.0%）。所以「崩掉」发生在 η ≳ 10，' +
+             '而不是一放大就崩 —— 既不是越大越好，也不是越小越好。';
+    } },
+  { q:'如果隐藏层神经元数量变少，会发生什么？',
+    opts:['几乎没影响，参数少反而更快','拟合能力下降，复杂边界学不出来','一定会过拟合'],
+    ans:1, steps:600,
+    base:{ ds:'xor', arch:'8,8', act:'tanh', lr:0.5 },
+    exp: { ds:'xor', arch:'2,2', act:'tanh', lr:0.5 },
+    why: function(b, e){
+      return '隐藏层宽度决定了网络能表达的边界复杂度。2-2-2-1 只有很少的几个折线段，' +
+             '遇到同心圆、双螺旋这类边界就会明显吃力。本次实测（同一随机种子，各 ' + b.steps + ' 步）：' +
+             cfgText(b.cfg) + ' 准确率 ' + (b.acc1 * 100).toFixed(1) + '% / 损失 ' + b.loss1.toFixed(4) +
+             '，' + cfgText(e.cfg) + ' 只有 ' + (e.acc1 * 100).toFixed(1) + '% / ' + e.loss1.toFixed(4) + '。' +
+             '结论是定性的：容量变小 → 拟合能力下降，复杂边界学不出来（XOR 相对简单，' +
+             '换成同心圆或双螺旋差距会更大）。';
+    } },
+  { q:'如果把激活函数从 tanh 换成 Sigmoid，会发生什么？',
+    opts:['完全一样，只是换了个名字','梯度量级变小，同样学习率下收敛更慢，往往需要调大 η','准确率一定更高'],
+    ans:1, steps:600,
+    base:{ ds:'xor', arch:'8,8', act:'tanh', lr:0.5 },
+    exp: { ds:'xor', arch:'8,8', act:'sigmoid', lr:0.5 },
+    why: function(b, e){
+      return 'Sigmoid 输出恒为正且导数最大只有 0.25（tanh 是 1），反向传播时梯度层层衰减，' +
+             '同样的 η 下收敛明显变慢。本次实测（同一随机种子，各 ' + b.steps + ' 步，η 都是 ' + b.cfg.lr + '）：' +
+             'tanh 准确率 ' + (b.acc1 * 100).toFixed(1) + '% / 损失 ' + b.loss1.toFixed(4) +
+             '，Sigmoid 只有 ' + (e.acc1 * 100).toFixed(1) + '% / ' + e.loss1.toFixed(4) + '。' +
+             '结论是定性的：换 Sigmoid → 同样学习率下收敛更慢，往往需要把 η 调大' +
+             '（这也是本教具给 Sigmoid 推荐 η=2.00 的原因：30 个随机种子实测 30/30 达到 90%）。';
+    } },
+  { q:'如果训练步数大幅减少，会发生什么？',
+    opts:['损失还没降下来就停了，准确率明显偏低','准确率不变，只是图短一点','一定会出现过拟合'],
+    ans:0, steps:null,
+    base:{ ds:'xor', arch:'8,8', act:'tanh', lr:0.5, _steps:800 },
+    exp: { ds:'xor', arch:'8,8', act:'tanh', lr:0.5, _steps:50 },
+    why: function(b, e){
+      return '梯度下降是迭代算法，步数就是它「走多少路」。步数不足时参数还没走到好的区域，' +
+             '损失高、边界糊。本次实测（同一随机种子，唯一区别就是步数）：' + b.steps + ' 步 → 准确率 ' +
+             (b.acc1 * 100).toFixed(1) + '% / 损失 ' + b.loss1.toFixed(4) + '；' + e.steps + ' 步 → ' +
+             (e.acc1 * 100).toFixed(1) + '% / ' + e.loss1.toFixed(4) + '。' +
+             '结论是定性的：步数不足 → 训练没走完，损失和准确率都明显偏差。';
+    } },
+  { q:'如果数据集更复杂（XOR → 双螺旋），会发生什么？',
+    opts:['一样好学，换数据不影响','同样的网络和步数会明显学不好，需要更大容量 + 更多步数','双螺旋更简单'],
+    ans:1, steps:null,
+    base:{ ds:'xor',    arch:'8,8',  act:'tanh', lr:0.5, _steps:1000 },
+    exp: { ds:'spiral', arch:'8,8',  act:'tanh', lr:0.5, _steps:1000 },
+    why: function(b, e){
+      return '双螺旋要在平面上画出高频弯曲的边界。本次实测（同样的网络与步数）：' +
+             cfgText(b.cfg) + ' 准确率 ' + (b.acc1 * 100).toFixed(1) + '% / 损失 ' + b.loss1.toFixed(4) +
+             '，' + cfgText(e.cfg) + ' 只有 ' + (e.acc1 * 100).toFixed(1) + '% / ' + e.loss1.toFixed(4) + '。' +
+             '结论是定性的：数据集变难 → 同样的容量和步数会明显学不好，必须同时加容量和步数' +
+             '（换成 2-12-12-1 + 3000 步，30 个随机种子实测 30/30 达到 90%）。' +
+             '另外提醒：这一组要跑 1000 步，属于对浮点细节较敏感的配置 —— 同一份代码在 Node 22 与 Edge 154 下' +
+             '实测末值就不一样（损失 0.3620 / 0.3601，准确率 85.6% / 83.1%），所以同样只记定性结论。';
+    } },
+  { q:'如果去掉所有偏置项，会发生什么？',
+    opts:['没影响，偏置可有可无','决策边界被迫过原点附近，可平移的边界学不出来，拟合更吃力','训练速度会更快'],
+    ans:1, steps:600,
+    base:{ ds:'circle', arch:'8,8', act:'tanh', lr:0.5 },
+    exp: { ds:'circle', arch:'8,8', act:'tanh', lr:0.5, noBias:true },
+    why: function(b, e){
+      return '偏置让每个神经元的决策边界可以平移。去掉偏置后，边界只能绕原点旋转 / 伸缩，' +
+             '像同心圆这种「中心不在原点附近」的边界就更难拟合。本次实测（同一随机种子，各 ' + b.steps + ' 步）：' +
+             '有偏置 准确率 ' + (b.acc1 * 100).toFixed(1) + '% / 损失 ' + b.loss1.toFixed(4) +
+             '，无偏置 只有 ' + (e.acc1 * 100).toFixed(1) + '% / ' + e.loss1.toFixed(4) + '。' +
+             '结论是定性的：去掉偏置 → 可平移的边界学不出来，拟合明显更吃力。';
+    } }
+];
+
+function cardSteps(c, which){
+  var cfg = which === 'base' ? c.base : c.exp;
+  return cfg._steps || c.steps || 600;
+}
+function cardRun(i){
+  var c = CARDS[i];
+  var b = runQuiet(c.base, cardSteps(c, 'base'));
+  var e = runQuiet(c.exp,  cardSteps(c, 'exp'));
+  TM.cardState[i] = { chosen: (TM.cardState[i] || {}).chosen, res: { base:b, exp:e } };
+  applyRes(e);
+  renderCards();
+}
+function cardResultHtml(c, st, i){
+  var b = st.res.base, e = st.res.exp;
+  var t = '<table class="cmp"><tr><th>组</th><th>损失（首→末）</th><th>准确率（首→末）</th><th>判定</th></tr>' +
+    '<tr><td>基线　' + cfgText(b.cfg) + '</td><td>' + b.loss0.toFixed(4) + ' → ' + b.loss1.toFixed(4) +
+      '</td><td>' + (b.acc0*100).toFixed(1) + '% → ' + (b.acc1*100).toFixed(1) + '%</td><td>' + verdict(b) + '</td></tr>' +
+    '<tr><td>实验组 ' + cfgText(e.cfg) + '</td><td>' + e.loss0.toFixed(4) + ' → ' + e.loss1.toFixed(4) +
+      '</td><td>' + (e.acc0*100).toFixed(1) + '% → ' + (e.acc1*100).toFixed(1) + '%</td><td>' + verdict(e) + '</td></tr></table>';
+  var d = (e.acc1 - b.acc1) * 100;
+  t += '<div style="margin-top:6px">实测差异：实验组最终准确率比基线 <b>' + (d >= 0 ? '高 ' : '低 ') +
+       Math.abs(d).toFixed(1) + ' 个百分点</b>；损失差 ' + (e.loss1 - b.loss1 >= 0 ? '+' : '') +
+       (e.loss1 - b.loss1).toFixed(4) + '。基线步数 ' + b.steps + '，实验组步数 ' + e.steps + '。</div>';
+  if(st.chosen != null)
+    t += '<div style="margin-top:4px">你的预测：<b>' + c.opts[st.chosen] + '</b>　' +
+         (st.chosen === c.ans ? '✓ 与实测结论一致' : '（实测结论见下方解释；若与你预期不同，以实测数据为准）') + '</div>';
+  /* 原理解释：写成函数时传入本次两组真实结果，数字一律来自这次运行（修复 R5） */
+  var whyTxt = typeof c.why === 'function' ? c.why(b, e) : c.why;
+  t += '<div style="color:var(--muted);margin-top:4px">原理解释：' + whyTxt + '</div>';
+  t += '<div style="color:var(--muted);margin-top:4px">口径说明：以上数字是<b>本次在这一台机器、这个浏览器里真实跑出来</b>的结果' +
+       '（固定随机种子 20261009、全批量梯度下降、步数见上）。它们不是写死的结论：' +
+       '不同浏览器 / JS 引擎的浮点实现（尤其是 exp / log）存在细微差别，' +
+       '常规配置下末值一致，但学习率过大这类敏感配置的末值可能明显不同 —— 所以请以「定性结论」为准，' +
+       '不要把某个具体损失数字当成必然结果。</div>';
+  t += '<div class="teach-actions"><button data-card="' + i + '" data-load="base">载入基线结果</button>' +
+       '<button data-card="' + i + '" data-load="exp">载入实验组结果</button></div>';
+  return t;
+}
+function renderCards(){
+  var box = document.getElementById('cards');
+  if(!box) return;
+  var h = '', i, k;
+  for(i = 0; i < CARDS.length; i++){
+    var c = CARDS[i], st = TM.cardState[i] || {};
+    h += '<div class="cbox"><h4>' + (i + 1) + '. ' + c.q + '</h4>';
+    h += '<div style="color:var(--muted)">先选一个预测：</div>';
+    for(k = 0; k < c.opts.length; k++)
+      h += '<label class="opt"><input type="radio" name="cq' + i + '" data-card="' + i + '" value="' + k + '"' +
+           (st.chosen === k ? ' checked' : '') + '>' + c.opts[k] + '</label>';
+    h += '<div style="color:var(--muted);margin-top:6px">实验设置（同一随机种子，各自从零训练）：<br>' +
+         '基线　' + cfgText(c.base) + '　' + cardSteps(c, 'base') + ' 步<br>' +
+         '实验组 ' + cfgText(c.exp) + '　' + cardSteps(c, 'exp') + ' 步</div>';
+    h += '<button data-run="' + i + '" style="margin-top:8px;width:100%">运行实验</button>';
+    h += '<div style="margin-top:8px">' + (st.res ? cardResultHtml(c, st, i) : '') + '</div>';
+    h += '</div>';
+  }
+  box.innerHTML = h;
+  var runs = box.querySelectorAll('[data-run]');
+  for(i = 0; i < runs.length; i++)
+    runs[i].onclick = function(){ cardRun(+this.getAttribute('data-run')); };
+  var picks = box.querySelectorAll('input[data-card]');
+  for(i = 0; i < picks.length; i++)
+    picks[i].onchange = function(){
+      var i2 = +this.getAttribute('data-card');
+      TM.cardState[i2] = TM.cardState[i2] || {}; TM.cardState[i2].chosen = +this.value;
+    };
+  var loads = box.querySelectorAll('[data-load]');
+  for(i = 0; i < loads.length; i++)
+    loads[i].onclick = function(){
+      var i3 = +this.getAttribute('data-card');
+      applyRes(TM.cardState[i3].res[this.getAttribute('data-load')]);
+    };
+}
+
+document.getElementById('mTeach').onclick = function(){ if(!TM.on) teachEnter(); };
+document.getElementById('mFree').onclick  = function(){ if(TM.on) teachExit(); };
+setModeBar();   /* 初始状态：自由实验模式 */
+
+/* 测试钩子：供 Node + DOM 桩的回归测试读取真实状态（渲染层不依赖它） */
+window.__BP = { S: S, TM: TM, build: build, doStep: doStep, stepDelay: stepDelay, animT: animT,
+                edgeValue: edgeValue, syncAnimMode: syncAnimMode, PH: PH, ANIM_FREE_MS: ANIM_FREE_MS,
+                PRESETS: PRESETS, renderSuggest: renderSuggest, applyPresetNow: applyPresetNow,
+                onDataOrActChange: onDataOrActChange,
+                /* 学习率语义（修复 R2） */
+                lrValue: lrValue, stepLr: stepLr, renderMath: renderMath,
+                /* 学习率滑块（修复 R3） */
+                setLr: setLr, syncLrLabel: syncLrLabel, LR_FINE_MAX: LR_FINE_MAX,
+                /* 供真实浏览器验收做坐标级命中测试 */
+                nodePos: function(){ return nodePos; },
+                /* 教学模式（V1.1） */
+                TEACH: TEACH, CARDS: CARDS, teachEnter: teachEnter, teachExit: teachExit,
+                teachGo: teachGo, renderTeach: renderTeach, renderTeachLive: renderTeachLive,
+                renderCards: renderCards, cardRun: cardRun, runQuiet: runQuiet, evalAcc: evalAcc,
+                applyRes: applyRes, uiCfg: uiCfg, setView: setView, trainFresh: trainFresh,
+                runLrDemo: runLrDemo, setDsTeach: setDsTeach };
+
+syncLrLabel();   /* 启动时也以滑块的真实值为准渲染标签 */
+build();
+loop();
+</script>
+<script id="guide">
+/* ===== 第四阶段：AI 学习过程探究实验（纯增量，第三个 script 块） =====
+   教学逻辑：提出问题 → 做出预测 → 亲自实验 → 观察现象 → 分析原因 → 验证理解 → 总结复盘
+   设计约束：
+   - 不改数学层、不劫持原有按钮 onclick；只用 addEventListener + 轮询读取真实状态推进。
+   - 所有数字来自真实模型：evalAcc / S.last.sample / S.last.gW / S.last.prev.W / runQuiet。
+   - 学习率三实验用 runQuiet（固定种子 20261009、相同数据/结构/步数，只变 lr），保证公平。
+   - Node 桩测试只执行前两个 script 块，本块天然隔离，不影响七套测试。 */
+(function(){
+  var GD = {
+    on:false, step:0, chosen:null, flags:{}, base:null,
+    tick:null, toastTimer:null,
+    stepTime:0, reminded:false, lrRan:false, lrResults:null, cmp:null, ls:'A', lsP:0.9,
+    bp1:'A', bp2:'A', bpP:0.5, bpd:-0.5, bpa:0.5, bpw:0.5,
+    demoD:0.6, demoW:1.2,
+    lrTry:0.5, openAnswers:{}, openHinted:{}, openFeedback:{}, openIdx:0, openDone:false,
+    reflectOpen:{}, reflectText:{}, reflectHint:{}, reflectFb:{}, s8:'A', lrReveal:false, g8text:'', g8fb:'', g8hint:false
+  };
+  function $(id){ return document.getElementById(id); }
+  /* ===== 第五阶段二期：错误与损失教学辅助（都用真实交叉熵公式/真实样本） =====
+     单条损失与 core 的 trainStep/evalAcc 完全一致：-(y·ln p + (1-y)·ln(1-p))，p 夹到 [1e-9,1-1e-9] */
+  function bce(p, y){
+    var e=1e-9; p=Math.min(1-e, Math.max(e, p));
+    return -(y*Math.log(p) + (1-y)*Math.log(1-p));
+  }
+  function lsStage(){ return GD.ls || 'A'; }
+  /* ===== 第五阶段三期：反向传播交互教学辅助 =====
+     A 类数据一律取 S.last 真实快照；B 类滑块演示用真实公式现算，绝不写回 S.net。 */
+  function bp1Stage(){ return GD.bp1 || 'A'; }
+  function bp2Stage(){ return GD.bp2 || 'A'; }
+  function cl3(v, lo, hi){ return Math.min(hi, Math.max(lo, (typeof v==='number' && isFinite(v)) ? v : lo)); }
+  function bps(){ return (S.last && S.last.sample) ? S.last.sample : null; }
+  function outDelta(){
+    var s=bps(); if(!s || !S.net) return null;
+    var L=S.net.sizes.length;
+    return (s.delta[L-1] && s.delta[L-1][0]!==undefined) ? s.delta[L-1][0] : null;
+  }
+  function aPrev(){
+    var s=bps(); if(!s || !S.net) return null;
+    var L=S.net.sizes.length, prev=s.a[L-2];
+    return (prev && prev[0]!==undefined) ? prev[0] : null;
+  }
+  function outWBefore(){
+    if(!S.net || !S.last || !S.last.prev) return null;
+    var L=S.net.sizes.length;
+    return S.last.prev.W[L-1][0][0];
+  }
+  function actDerivName(){
+    var n=(S.net && S.net.actName) ? S.net.actName : 'tanh';
+    return n==='relu' ? 'z>0 时为 1，否则为 0' : (n==='sigmoid' ? 'a × (1 − a)' : '1 − a²');
+  }
+  /* ===== delta-fix：第五步第三段独立示意实验 =====
+     数据完全独立于 S.net / S.last，纯用真实公式 w×δ 现算，仅用于看清"误差沿连接传递"。
+     示意 δ 固定为 0.60（非零），保证拖动权重一定能看到变化；绝不写回任何真实状态。 */
+  var DEMO_D = 0.60;
+  function demoTransfer(){ return GD.demoW * DEMO_D; }
+  function realSample(){
+    if(S.last && S.last.sample) return S.last.sample;
+    if(S.net && S.data && S.data.X && S.data.X.length){
+      var x=S.data.X[0], f=forward(S.net,x), L=S.net.sizes.length;
+      return { x:x, p:f.a[L-1][0], y:S.data.Y[0] };
+    }
+    return null;
+  }
+  function snap(){
+    var e = evalAcc(S.net, S.data);
+    return { step:S.step, loss:e.loss, acc:e.acc, lr:lrValue() };
+  }
+  /* ===== 第四阶段：真实学习率实验 + 试算器 + 开放式表达 ===== */
+  /* 公平实验：条件与 runQuiet 完全一致（固定种子 20261009 / xor 200 / 2-8-8-1 tanh /
+     同一起点 / 各 30 步），唯一变量是 lr。额外记录一条真实权重与方向翻转次数。 */
+  function runLrExp(lr, steps){
+    setSeed(20261009);
+    var data=makeDataset('xor',200);
+    var net=initNet([2,8,8,1],'tanh');
+    var e0=evalAcc(net,data), w0=net.W[1][0][0];
+    var hist=[], r=null, i;
+    for(i=0;i<steps;i++){
+      r=trainStep(net,data,lr);
+      hist.push(r.loss);
+      if(!isFinite(r.loss)) break;
+    }
+    var e1=evalAcc(net,data), flips=0;
+    for(i=2;i<hist.length;i++) if((hist[i]-hist[i-1])*(hist[i-1]-hist[i-2])<0) flips++;
+    return { lr:lr, hist:hist, loss0:e0.loss, loss1:e1.loss, acc0:e0.acc, acc1:e1.acc,
+             w0:w0, w1:net.W[1][0][0], flips:flips, N:hist.length,
+             diverged:!isFinite(e1.loss) || e1.loss>e0.loss*1.02 };
+  }
+  /* 第 8 步试算内容：真实梯度 g + 真实公式，只读 S.last，不写 S.net */
+  function lrTryCalc(wB, g, eta){
+    var d=eta*g;
+    return '<div class="gcalc">如果这一步 η = <b>'+num(eta,2)+'</b>：Δw = η × g = '+num(eta,2)+' × '+num(g,5)+
+      ' = <b>'+num(d,5)+'</b>，w 会变成 <b>'+num(wB-d,4)+'</b>（原来 '+num(wB,4)+'）</div>'+
+      '<div class="gcalcnote">把 η 拖小：这一步几乎不动；拖大：迈得大。<b>η 决定把梯度 g 放大多少倍</b>。'+
+      '<br><span class="gmuted">这是用真实梯度 + 真实公式做的试算，不会改动真实网络；要看真实发生的改动请点单步。</span></div>';
+  }
+  /* 三条同一起点损失曲线；y 轴 0~1，超出顶端钳制并标注真实终值 */
+  function lrChart(rs){
+    var W=560,H=150,L=34,R=8,T=10,B=22,iw=W-L-R,ih=H-T-B;
+    var maxSteps=1, k, i;
+    for(k=0;k<rs.length;k++) maxSteps=Math.max(maxSteps, rs[k].hist.length);
+    var colors=['var(--blue)','var(--green)','var(--red)'];
+    var s='<svg viewBox="0 0 '+W+' '+H+'" xmlns="http://www.w3.org/2000/svg">';
+    for(var gy=0;gy<=4;gy++){
+      var vy=T+ih*gy/4;
+      s+='<line x1="'+L+'" y1="'+vy+'" x2="'+(W-R)+'" y2="'+vy+'" stroke="var(--border)" stroke-width="0.5"/>'+
+         '<text x="'+(L-4)+'" y="'+(vy+3)+'" fill="var(--muted)" font-size="9" text-anchor="end">'+(1-gy*0.25).toFixed(2)+'</text>';
+    }
+    for(var gx=0;gx<=3;gx++){
+      var vx=L+iw*gx/3;
+      s+='<line x1="'+vx+'" y1="'+T+'" x2="'+vx+'" y2="'+(T+ih)+'" stroke="var(--border)" stroke-width="0.5"/>'+
+         '<text x="'+vx+'" y="'+(H-6)+'" fill="var(--muted)" font-size="9" text-anchor="middle">'+Math.round(maxSteps*gx/3)+'</text>';
+    }
+    for(k=0;k<rs.length;k++){
+      var h=rs[k].hist, pts=[];
+      for(i=0;i<h.length;i++){
+        var v=Math.min(1, Math.max(0, h[i]));
+        var px=L+iw*i/Math.max(1,maxSteps-1), py=T+ih*(1-v);
+        pts.push(px.toFixed(1)+','+py.toFixed(1));
+      }
+      if(pts.length>1) s+='<polyline points="'+pts.join(' ')+'" fill="none" stroke="'+colors[k]+'" stroke-width="2"/>';
+      if(rs[k].loss1>1) s+='<text x="'+(W-R-4)+'" y="'+(T+10)+'" fill="'+colors[k]+'" font-size="9" text-anchor="end">↑'+num(rs[k].loss1,2)+'</text>';
+    }
+    s+='</svg><div class="lbl">';
+    for(k=0;k<rs.length;k++) s+='<span style="color:'+colors[k]+'">━ η='+num(rs[k].lr,2)+'</span>　';
+    s+='<span>纵轴：损失（越低越好）　横轴：训练步数（同一起点）</span></div>';
+    return s;
+  }
+  function verdict4(r){
+    if(r.diverged) return '<b style="color:var(--red)">发散！损失反而变大</b>';
+    if(!isFinite(r.loss1)) return '数值发散';
+    if(r.flips>8) return '<b style="color:var(--orange)">震荡中</b>';
+    if(r.loss1<r.loss0*0.5) return '明显下降';
+    return '略有下降';
+  }
+  /* 开放式表达题：按核心概念组命中评价，不因没用专业术语判错 */
+  var OPEN_QS=[
+    {q:'AI 是怎样做出预测的？',
+     hint:'输入进去后，是不是乘上一些"学到的数值"，一层层算到最后才得到答案？',
+     keys:[['参数','权重','学到的','记住的','内部数值','学到的东西'],['算','计算','乘','综合','根据输入','加权','一层层']],
+     best:'更精确地说：输入乘以各层参数、逐层计算，最后输出一个预测值。'},
+    {q:'模型预测错误后会发生什么？',
+     hint:'先和真实答案比出差多少，再算出每个参数"该往哪改"的信息，然后真的去改。',
+     keys:[['比较','对比','和答案比','发现错','不一致'],['误差','损失','差多少','错多严重'],['梯度','方向','该往哪调','调整','改参数']],
+     best:'完整过程：比较答案 → 算损失 → 反向传播算出各参数的梯度 → 梯度下降真的改参数。'},
+    {q:'损失值有什么作用？',
+     hint:'它是不是一个"错得多严重"的分数？训练时我们希望它变大还是变小？',
+     keys:[['衡量','表示','反映','衡量错','分数'],['错多严重','多不好','差距','错误程度','离谱'],['越小','下降','变小','降低','变好']],
+     best:'损失是"错得多严重"的数值；训练的目标就是让它变小。它和准确率不是一回事。'},
+    {q:'反向传播在训练中负责什么？',
+     hint:'它会不会真的去改参数？它算出来的东西叫什么？',
+     keys:[['算','计算','算出','求出'],['梯度','方向','该怎么调','该怪谁','责任'],['往回传','逐层','从后往前','回传']],
+     best:'反向传播只负责"算"——把误差从后往前传，算出每个参数的梯度；它不动参数。'},
+    {q:'梯度下降负责什么？',
+     hint:'它和反向传播分工不同：一个算，一个做什么？公式里"新参数 = 旧参数 − 学习率 × 梯度"是谁在做？',
+     keys:[['改','更新','调整','真的改','动手改'],['参数','权重','w'],['梯度','方向','照着','根据']],
+     best:'梯度下降负责"改"——按 新参数 = 旧参数 − 学习率 × 梯度，真的把参数更新掉。'},
+    {q:'学习率有什么作用？',
+     hint:'它是不是训练速度？它控制的是"每步迈多大"，太大太小各会怎样？',
+     keys:[['步子','幅度','迈多大','大小','步长'],['每步','每次','一步'],['太小','太大','震荡','发散','稳定','合适']],
+     best:'学习率控制每次参数更新迈多大：太小几乎学不动，太大可能来回震荡甚至发散。它不是训练速度，也不是越大越好。'},
+    {q:'为什么模型需要重复训练？',
+     hint:'一次只改一点点，够不够？损失曲线整体往下走说明什么？',
+     keys:[['多次','重复','一次次','反复','很多次'],['一点点','每次改一点','逐渐','慢慢'],['越来越好','下降','进步','学会','收敛','变准']],
+     best:'一次只改一点点，重复很多次，损失才会整体下降、准确率上升——这个反复的循环就是"训练"。'}
+  ];
+  function evalOpenAnswer(i, text){
+    var q=OPEN_QS[i], t=(text||'').trim(), hit=0, g, w, found;
+    if(!t) return '还没写呢——先写一两句，用自己的话就行。';
+    for(g=0;g<q.keys.length;g++){
+      found=false;
+      for(w=0;w<q.keys[g].length;w++) if(t.indexOf(q.keys[g][w])>=0){ found=true; break; }
+      if(found) hit++;
+    }
+    var ratio=hit/q.keys.length;
+    var mark=GD.openHinted[i] ? '<span class="gqmark">（看了提示后回答）</span>' : '<span class="gqmark">（独立回答）</span>';
+    if(ratio>=0.7) return mark+'<b>你抓住了核心。</b>'+q.best;
+    if(ratio>=0.4) return mark+'你说到了其中一部分。再想想还有什么环节没提到？'+q.best;
+    return mark+'别急，先点「我需要一点提示」，再试着说说看——用自己的话就行，不用背术语。';
+  }
+  /* 五期三批：分布式知识内化——每个知识点在对应步骤体验后，一句自我解释 */
+  var REFLECTS=[
+    {q:'改变权重这个数字，为什么预测会跟着变？',
+     hint:'权重是输入到结论之间的"影响力"，它变了，算出来的结果自然就变了。',
+     keys:[['权重','参数','数字','影响力'],['预测','结果','答案','算'],['变','改变','影响']],
+     best:'权重决定输入对结果的影响有多大；权重不同，逐层算出的预测自然不同。'},
+    {q:'模型预测错了，它怎么知道"错得多严重"？',
+     hint:'把预测和真实答案比一下，用一个分数衡量差距——这个分数在 0 到 1 之间。',
+     keys:[['比较','对比','和答案比','真实答案'],['损失','分数','衡量','错多严重','差距']],
+     best:'把预测 p 和真实答案 y 比较，用损失（交叉熵）算出"错得多严重"：越离谱，损失越大。'},
+    {q:'误差为什么要从后往前传，而不是直接改最前面？',
+     hint:'前面的参数要通过后面的结果才能知道自己该负多少责任。',
+     keys:[['责任','该怪谁','该改','调整'],['从后往前','往回','逐层','反传','反向'],['前面','前一层','每条线']],
+     best:'因为每条连线该负多少责任， depends on 它后面的误差；只能从输出往回逐层算，才知道前面每个参数该怎么调。'},
+    {q:'梯度这个数字，究竟告诉模型什么？',
+     hint:'它告诉你往哪个方向调、调多少能让损失变小；它不是权重本身。',
+     keys:[['方向','往哪','正负'],['调整','该调','改','调多少'],['损失','变小','下降']],
+     best:'梯度告诉模型：这个参数往哪个方向调、调多少，能让损失变小。它不是权重本身，也不是错了几次。'},
+    {q:'光算出梯度，参数会自己变好吗？梯度下降做了什么？',
+     hint:'算和改是两回事：真正拿梯度去改参数的，是"新参数 = 旧参数 − 学习率 × 梯度"。',
+     keys:[['改','更新','调整','动'],['参数','权重'],['梯度','学习率','公式']],
+     best:'不会自动变好。反向传播只算不改；梯度下降才真的按"新参数 = 旧参数 − 学习率 × 梯度"把参数改掉。'},
+    {q:'损失和准确率，是一回事吗？随便说个区别。',
+     hint:'一个看"错得多严重"（连续分数），一个看"猜对了多少"（百分比）。',
+     keys:[['损失','严重','分数','差距'] ,['准确率','百分比','猜对','对了多少'],['不一样','不同','不是','区别']],
+     best:'不是一回事：损失衡量错得多严重（连续值），准确率是猜对的比例（百分比）。损失降不代表每次准确率都升。'},
+    {q:'一次训练不够吗？为什么要重复很多次？',
+     hint:'一次只改一点点；重复很多次，损失才会整体往下走。',
+     keys:[['一次','一点点','每次'],['多次','重复','反复','很多次'],['损失','下降','学会','变准','进步']],
+     best:'一次只改一点点，看不出大变化；重复很多次，损失整体下降、准确率上升，才算真的学会。'},
+    {q:'学习率为什么不能太大？用第 11 步的实验说说。',
+     hint:'太大时每步迈得过猛，可能来回震荡甚至越学越差（那组损失反而涨了）。',
+     keys:[['太大','大','猛'],['震荡','来回','发散','越学越差','涨','不稳定'],['合适','稳定','下降']],
+     best:'学习率控制每步迈多大：太大会越过最优点、来回震荡甚至发散（实验里那组损失从 0.93 涨到 6.32）；要合适才稳。'}
+  ];
+  function evalReflect(i, text){
+    var q=REFLECTS[i], s=(text||'').trim(), hit=0, g, w, found;
+    if(!s) return '还没写呢——用自己的话写一两句就行，不用背术语。';
+    for(g=0;g<q.keys.length;g++){
+      found=false;
+      for(w=0;w<q.keys[g].length;w++) if(s.indexOf(q.keys[g][w])>=0){ found=true; break; }
+      if(found) hit++;
+    }
+    var ratio=hit/q.keys.length;
+    if(ratio>=0.6) return '<b>说到了关键点。</b>'+q.best;
+    if(ratio>=0.3) return '有几分道理，再看更精确的说法：'+q.best;
+    return '再想想看——'+(GD.reflectHint[i]?q.best:'也可以点「给点提示」再试。');
+  }
+  function escapeHtml(s){ return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function pct(x){ return (x*100).toFixed(1) + '%'; }
+  function num(x, n){ return (typeof x === 'number' && isFinite(x)) ? x.toFixed(n===undefined?4:n) : '—'; }
+  function clearHl(){
+    var all = document.querySelectorAll('.guide-hl');
+    for(var i=0;i<all.length;i++) all[i].classList.remove('guide-hl');
+  }
+  function hl(target){
+    clearHl();
+    var e = typeof target === 'string' ? $(target) : target;
+    if(e) e.classList.add('guide-hl');
+  }
+  function toast(msg){
+    var t = $('gToast'); if(!t) return;
+    t.textContent = msg; t.classList.add('on');
+    clearTimeout(GD.toastTimer);
+    GD.toastTimer = setTimeout(function(){ t.classList.remove('on'); }, 4000);
+  }
+  function action(html, fn){
+    var a = $('gAction'); if(!a) return;
+    a.innerHTML = html;
+    var b = a.querySelector('button');
+    if(b && fn) b.onclick = fn;
+  }
+  /* 梯度解剖：全部来自 S.last（本步真实前向/反向/更新），无编造 */
+  function anatomy(){
+    if(!S.last || !S.last.sample) return '<span class="gmuted">先做一次单步训练，才能看到真实的梯度数据。</span>';
+    var s = S.last.sample, L = S.net.sizes.length;
+    var dOut = s.delta[L-1][0], dHid = (s.delta[1] && s.delta[1][0] !== undefined) ? s.delta[1][0] : 0;
+    var wB = S.last.prev.W[1][0][0], wA = S.net.W[1][0][0], g = S.last.gW[1][0][0];
+    return '<div class="ganat">' +
+      '<div><span class="glabel">输出层的误差信号</span> δ = p − y = ' + num(dOut,4) +
+        '　<span class="gmuted">预测 ' + num(s.p,4) + '，正确答案 ' + s.y + '</span></div>' +
+      '<div><span class="glabel">往回传到隐藏层</span> δ₁ = (W₂ᵀ·δ输出) ⊙ 激活变化率 = ' + num(dHid,4) +
+        '　<span class="gmuted">误差沿连线一层层往回分</span></div>' +
+      '<div><span class="glabel">某条连线分到的责任</span> g = ∂L/∂w = ' + num(g,5) +
+        '　<span class="gmuted">符号指方向，大小指力度</span></div>' +
+      '<div><span class="glabel">这条连线真的被改了</span> w：' + num(wB,4) + ' → ' + num(wA,4) +
+        '（η = ' + num(stepLr(),2) + '）</div>' +
+      '<div><span class="glabel">整张网络这次总共改了多少</span> 梯度范数 = ' + num(S.last.gnorm,3) + '</div>' +
+      '</div>';
+  }
+
+  /* ===== 第五阶段一期：认知地基辅助函数 =====
+     猫狗只是生活化教学示意；真实数据一律来自当前网络 S.net 与 forward()。
+     所有对比实验在"临时副本"上计算，绝不写回 S.net，绝不伪造训练数据。 */
+  function cloneNetForDemo(net){
+    var c = { sizes:net.sizes.slice(), act:net.act, actName:net.actName, W:[], b:[] };
+    for(var l=0;l<net.sizes.length;l++){
+      c.W[l] = net.W[l] ? net.W[l].map(function(r){ return r.slice(); }) : null;
+      c.b[l] = net.b[l] ? net.b[l].slice() : null;
+    }
+    return c;
+  }
+  function demoOut(net, x){
+    var f = forward(net, x);
+    return f.a[f.a.length-1][0];
+  }
+  function demoCompare(kind){
+    if(!S.net || !S.data || !S.data.X || S.data.X.length<2)
+      return '<div class="gcmpresult">需要先完成一次网络初始化，才能做对比。</div>';
+    var h = '', x0 = S.data.X[0], x1 = S.data.X[1];
+    if(kind === 'noweight'){
+      var c = cloneNetForDemo(S.net), l, j, i;
+      for(l=1;l<c.sizes.length;l++)
+        for(j=0;j<c.W[l].length;j++)
+          for(i=0;i<c.W[l][j].length;i++) c.W[l][j][i] = 0;
+      var p0 = demoOut(c, x0), p1 = demoOut(c, x1);
+      h = '<b>把每个权重都设成 0：</b>输入 A (' + num(x0[0],2) + ',' + num(x0[1],2) + ') → p = ' + num(p0,4) +
+          '；输入 B (' + num(x1[0],2) + ',' + num(x1[1],2) + ') → p = ' + num(p1,4) + '。<br>' +
+          '两个不同的输入，答案<b>几乎一样</b>。说明：权重就是"这个输入对答案有多大影响"，' +
+          '全都变成 0，网络就听不进任何输入，只会给出一个固定答案——<b>分不出两类</b>。';
+    } else if(kind === 'diffweight'){
+      var c2 = cloneNetForDemo(S.net);
+      var L = c2.sizes.length, wl = Math.max(1, L-1);
+      var before = demoOut(S.net, x0), oldw = S.net.W[wl][0][0];
+      c2.W[wl][0][0] = oldw + 0.5;
+      var after = demoOut(c2, x0);
+      h = '<b>只把一条连接的权重 +0.5：</b>权重 ' + num(oldw,4) + ' → ' + num(c2.W[wl][0][0],4) +
+          '；同一个输入，预测 p：' + num(before,4) + ' → <b>' + num(after,4) + '</b>。<br>' +
+          '输入没变，只动一条"线"，答案就变了。说明：<b>不同的权重会让预测不同</b>——每条线都在对最终答案投票。';
+    } else if(kind === 'bias'){
+      var c3 = cloneNetForDemo(S.net);
+      var L3 = c3.sizes.length, bl = Math.max(1, L3-1);
+      var bbefore = demoOut(S.net, x0), oldb = S.net.b[bl][0];
+      c3.b[bl][0] = oldb + 0.5;
+      var bafter = demoOut(c3, x0);
+      h = '<b>只把一个神经元的偏置 +0.5：</b>偏置 ' + num(oldb,4) + ' → ' + num(c3.b[bl][0],4) +
+          '；同一个输入，预测 p：' + num(bbefore,4) + ' → <b>' + num(bafter,4) + '</b>。<br>' +
+          '输入和权重都没变，只抬高了这个神经元的"起步门槛"，答案也会变。说明：<b>偏置决定神经元有多容易被点亮</b>。';
+    }
+    return '<div class="gcmpresult">' + h +
+      '<span class="src">以上数字由真实 forward() 在当前网络的临时副本上算出，只演示单个参数的作用；' +
+      '不会改动你正在训练的网络，也不是训练结果。</span></div>';
+  }
+  /* ===== 阶段一复盘：先操作后命名的教学示意计算台 =====
+     特征 0.8/0.9 与权重/偏置由用户设定，计算由真实 JS + ACTS.sigmoid.f 完成，
+     但这台"猫狗判断器"是独立教学示意：不是训练数据，也不是 XOR 网络的输入。
+     真实对照一律走 forward()，绝不用示意数字冒充训练结果。 */
+  var DEMO_F = { ear:0.8, whisk:0.9 };
+  function demoSt(){
+    if(!GD.demo) GD.demo = { ear:0.5, whisk:0.5, bias:0 };
+    return GD.demo;
+  }
+  function dn(x,n){ return (typeof x==='number' && isFinite(x)) ? x.toFixed(n===undefined?2:n) : '—'; }
+  function labStage(){ return GD.cmp || 'A'; }
+  function pscore(){ var d=demoSt(); return DEMO_F.ear*d.ear + DEMO_F.whisk*d.whisk + d.bias; }
+  function calcInner(){
+    var d=demoSt(), st=labStage();
+    if(st==='weigh'){
+      var v = DEMO_F.ear*d.ear + DEMO_F.whisk*d.whisk;
+      return '<div class="gcalc">分数 = 0.8 × '+dn(d.ear)+' + 0.9 × '+dn(d.whisk)+' = <b>'+dn(v,4)+'</b></div>' +
+             '<div class="gcalcnote">把滑块拉到 0 或负数试试：这个线索就不帮忙了，甚至会把分数往<b>反方向</b>拉。</div>';
+    }
+    if(st==='bias'){
+      return '<div class="gcalc">分数 = 0.8 × '+dn(d.ear)+' + 0.9 × '+dn(d.whisk)+' + '+dn(d.bias)+' = <b>'+dn(pscore(),4)+'</b></div>' +
+             '<div class="gcalcnote">注意：只动了最后这个数，输入和影响大小都没变，分数却整体变了。</div>';
+    }
+    var v3 = pscore(), p = ACTS.sigmoid.f(v3);
+    return '<div class="gcalc">分数 = 0.8×'+dn(d.ear)+' + 0.9×'+dn(d.whisk)+' + '+dn(d.bias)+' = '+dn(v3,4)+
+           ' → 经开关 → 像猫的把握 = <b>'+dn(p,4)+'</b></div>' +
+           '<div class="gcalcnote">"开关"用的是本网页真实算法里的 sigmoid：把任意分数压到 0~1 之间。</div>';
+  }
+  function sliderRow(id,label,key){
+    var d=demoSt();
+    return '<div class="gsliderrow"><label for="'+id+'">'+label+'</label>' +
+           '<input type="range" class="gslider" id="'+id+'" data-key="'+key+'" min="-2" max="2" step="0.1" value="'+d[key]+'">' +
+           '<span class="gsliderv" id="'+id+'v">'+dn(d[key])+'</span></div>';
+  }
+  function stageBtn(to,label){
+    return '<div class="gstagenav"><button class="gstage" data-stage="'+to+'">'+label+'</button></div>';
+  }
+  function realCalcHtml(){
+    if(!S.net || !S.data || !S.data.X || !S.data.X.length) return '<div class="greal">先初始化网络，才能看到真实计算。</div>';
+    var x=S.data.X[0], f=forward(S.net,x), L=S.net.sizes.length;
+    if(!f.z[1] || !f.a[1] || !S.net.W[1][0][1]) return '<div class="greal">当前网络结构不适合展示隐藏层。</div>';
+    var w1=S.net.W[1][0][0], w2=S.net.W[1][0][1], b=S.net.b[1][0];
+    var z=f.z[1][0], a=f.a[1][0], p=f.a[L-1][0];
+    return '<div class="greal"><b>真实网络的一次计算</b>（不是教学示意）：<br>' +
+      '真实输入 = ('+dn(x[0],3)+', '+dn(x[1],3)+')　<span class="gmuted">注意：这是二维坐标，不是猫狗线索</span><br>' +
+      '隐藏层第 1 个小圆圈：z = '+dn(b,4)+' + ('+dn(w1,4)+')×'+dn(x[0],3)+' + ('+dn(w2,4)+')×'+dn(x[1],3)+' = <b>'+dn(z,4)+'</b><br>' +
+      '经过 '+(S.net.actName||'激活函数')+'：a = <b>'+dn(a,4)+'</b>　<span class="gmuted">这就是网络图里圆圈中的数字</span><br>' +
+      '最后一层输出：p = <b>'+dn(p,4)+'</b> → 判为 <b>'+(p>=0.5?'蓝':'红')+'</b><br>' +
+      '<span class="gcalcnote">结构和你刚才亲手调的完全一样：输入×影响大小 + 额外调整 → 开关 → 结果。' +
+      '区别是这里的数字是网络<b>自己学到的</b>，输入是坐标不是猫狗线索。</span></div>';
+  }
+  function updateDemo(){
+    var d=demoSt();
+    ['gsEar','gsWhisk','gsBias'].forEach(function(id){
+      var e=$(id); if(!e) return;
+      var k=e.getAttribute('data-key'), v=parseFloat(e.value);
+      if(isFinite(v)) d[k]=v;
+      var lab=$(id+'v'); if(lab) lab.textContent=dn(v);
+    });
+    var box=$('gCalc'); if(box) box.innerHTML=calcInner();
+  }
+
+  var STEPS = [
+    {
+      phase:'提出问题',
+      title:'第 1 步 · 我们要让 AI 学会什么？',
+      body:function(){
+        return '<div class="gquestion">看到一张照片，你怎么判断<b>它是猫还是狗</b>？' +
+          '<b>你会先看哪些线索？</b><br>' +
+          '<span class="gmuted">先自己想几秒，把答案记在心里——等会儿你会亲手用这些线索算一遍。</span></div>' +
+          '<div class="gnote"><b>先说实话：</b>网页里<b>真正训练的算法</b>并不真的在看猫狗照片。' +
+          '为了让你看清每一步，我们把它<b>简化</b>成：只用<b>两个数字</b>，判断一个点属于两类中的哪一类。' +
+          '"猫狗"只是生活类比，画布上真实的蓝点红点才是算法处理的数据。</div>' +
+          '<span class="gmuted">接下来你会看到 <b>' + S.data.X.length + '</b> 道练习题。' +
+          'AI 要做的事和"分猫狗"很像：<b>找到一条线，把两类点分开</b>。右边那张图里，' +
+          '背景颜色就是 AI 眼下的猜测——现在它还没学过，所以分得乱七八糟。</span>';
+      },
+      data:function(){
+        return '现在的真实状态：训练步数 <b>' + S.step + '</b>，损失 <b>—</b>，准确率 <b>—</b>（还没测）。';
+      },
+      check:function(){ return !!GD.flags.know; },
+      act:'我明白了，开始探究',
+      actFn:function(){ GD.flags.know = true; toast('点右下角「下一步」继续探究。'); },
+      enter:function(){
+        $('ds').value='xor'; $('arch').value='8,8'; $('act').value='tanh'; $('speed').value='3';
+        S.userLr=false; S.userArch=false; setLr(0.5); build();
+        GD.base = snap(); GD.flags.know=false; GD.flags.measured=false;
+        hl($('bound') && $('bound').parentNode);
+      }
+    },
+    {
+      phase:'做出预测',
+      title:'第 2 步 · 先猜猜：没学过的人工智能能猜对多少？',
+      body:function(){
+        return '现在 AI 的参数是随机的，等于"什么都没学过"。先记下你的猜想，再用<b>真实成绩</b>验证——' +
+          '<span class="gmuted">先猜再验证，比直接看答案记得牢得多。</span>';
+      },
+      question:'完全没学过的时候，AI 能猜对多少？',
+      options:[{t:'接近 100%'},{t:'大约一半（50% 左右）'},{t:'接近 0%'}],
+      onPick:function(i){
+        return '你选了「' + STEPS[GD.step].options[i].t + '」。等一下用实测成绩检验你的猜想。';
+      },
+      data:function(){
+        if(!GD.flags.measured) return '选好猜想后，点下面的按钮测一测 AI 现在真实的分。';
+        var b = GD.base;
+        var h = '实测：损失 <b>' + num(b.loss) + '</b>，准确率 <b>' + pct(b.acc) + '</b>。' +
+          '准确率在 50% 附近，相当于抛硬币——因为参数随机，AI 还没学到任何规律。' +
+          '<br><span class="gmuted">你猜对了吗？这就是 AI 的起点：几乎什么都不会。</span>';
+        var s = realSample();
+        if(s){
+          var isBlue = s.p >= 0.5, yTxt = s.y===1 ? '蓝（y=1）' : '红（y=0）';
+          h += '<div class="gtruth"><b>先看清楚：AI 对某一道题到底说了什么？</b><br>' +
+            '这道题的特征 = (' + num(s.x[0],3) + ', ' + num(s.x[1],3) + ')<br>' +
+            'AI 的预测 p = <b>' + num(s.p,4) + '</b> → 它认为' + (isBlue?'像蓝':'像红') + '<br>' +
+            '数据里写好的真实答案 = <b>' + yTxt + '</b><br>' +
+            (isBlue !== (s.y===1)
+              ? '<b>两者对不上：AI 答错了。</b>这就是「预测错误」——模型的判断和真实答案不一致。'
+              : '这一次 AI 的判断和真实答案一致（先记住这个对照，下一步你会亲手调它）。') +
+            '<span class="gmuted">p 是模型此刻的判断，y 是数据里早就写好的正确答案，两者来源不同。</span></div>';
+        }
+        return h;
+      },
+      check:function(){ return GD.chosen!==null && !!GD.flags.measured; },
+      act:'揭晓：看看真实成绩',
+      actFn:function(){
+        if(GD.chosen===null){ toast('先在上面选一个你的猜想，再来揭晓。'); return; }
+        GD.base = snap(); GD.flags.measured = true; render();
+      },
+      enter:function(){ GD.flags.measured=false; hl(document.querySelector('.stat')); }
+    },
+    {
+      phase:'亲自实验',
+      title:'第 3 步 · AI 是怎么一步步算出答案的？',
+      reflect:0,
+      body:function(){
+        var st=labStage();
+        var h = '<div class="gstagebar">小实验 ' + (st==='A'?'1':(st==='weigh'?'2':(st==='bias'?'3':'4'))) + ' / 4</div>';
+        if(st==='A'){
+          h += '<div class="gscene">还是那张照片。为了看清机器怎么算，我们<b>只留两个线索</b>：<br>' +
+               '<span class="feat">尖耳朵明显程度 = 0.8</span><span class="feat">胡须明显程度 = 0.9</span>' +
+               '<br><span class="gmuted">0 表示完全没有，1 表示非常明显。这是教学示意，不是真实训练数据。</span></div>' +
+               '<div class="gquestion">如果你是这个判断器：<b>你会怎么把这两个数字，合成一个"像不像猫"的分数？</b><br>' +
+               '<span class="gmuted">先自己想几秒，再点按钮亲手试。先不用管那些名词。</span></div>' +
+               stageBtn('weigh','▶ 我来亲手试一次');
+        } else if(st==='weigh'){
+          h += '<div class="gscene">现在由你决定：<b>这两个线索，各自要产生多大影响？</b>' +
+               '<span class="gmuted">（教学示意：数字你来设，网页只负责算，不训练任何东西。）</span></div>' +
+               sliderRow('gsEar','尖耳朵的影响大小','ear') +
+               sliderRow('gsWhisk','胡须的影响大小','whisk') +
+               '<div class="gpresets">' +
+               '<button class="gpreset" data-preset="ear">只听尖耳朵</button>' +
+               '<button class="gpreset" data-preset="whisk">只听胡须</button>' +
+               '<button class="gpreset" data-preset="both">两个都听</button>' +
+               '<button class="gpreset" data-preset="neg">尖耳朵反着来(负数)</button></div>' +
+               '<div id="gCalc">' + calcInner() + '</div>' +
+               '<div class="greveal"><b>看明白了吗？</b>你刚才调的"影响大小"，决定每条线索对结果有多大话语权。' +
+               '在神经网络里它有一个正式名字：<b>权重</b>。权重越大，这条信息影响越大；' +
+               '权重是负数，这条信息会把结果往<b>反方向</b>拉。</div>' +
+               stageBtn('bias','▶ 下一步：什么线索都没有时怎么办？');
+        } else if(st==='bias'){
+          h += '<div class="gscene">新难题：如果两个线索都是 0（什么都看不清），按刚才的算，分数就是 <b>0</b>。' +
+               '可我们有时希望它<b>就算没线索，也有个基础倾向</b>。</div>' +
+               '<div class="gquestion">给你一个可以加减的"基础值"：<b>只改它，看结果怎么变。</b></div>' +
+               sliderRow('gsBias','额外加上的数','bias') +
+               '<div class="gcalcnote" style="margin-top:6px">此时尖耳朵影响 = '+dn(demoSt().ear)+'，胡须影响 = '+dn(demoSt().whisk)+'（都不动）</div>' +
+               '<div id="gCalc">' + calcInner() + '</div>' +
+               '<div class="greveal"><b>这个额外加上的、可调的数，叫偏置。</b>' +
+               '它让判断器不必完全依赖线索本身来决定结果，相当于给了一个"起步值"。' +
+               '它和权重不一样：<b>权重管"每条线索影响多大"，偏置管"整体垫高或压低多少"</b>。</div>' +
+               stageBtn('all','▶ 下一步：把它们全合在一起');
+        } else {
+          h += '<div class="gfullchain">把刚才亲手做过的事，连成一整条：<br>' +
+               '<span class="chain">线索 0.8 / 0.9</span> <span class="role">→ 提供信息（输入）</span><br>' +
+               '<span class="chain">× 你设的影响大小</span> <span class="role">→ 决定每条信息多重要（权重）</span><br>' +
+               '<span class="chain">+ 加在一起</span> <span class="role">→ 把影响合成一个数（加权求和）</span><br>' +
+               '<span class="chain">+ 额外加的数</span> <span class="role">→ 整体调整（偏置）</span><br>' +
+               '<span class="chain">→ 经过开关 → 像猫的分数</span> <span class="role">→ 输出结果</span><br>' +
+               '<span class="nut">执行这一整串计算的小圆圈，就叫神经元。</span> ' +
+               '<span class="gmuted">网络图里一排排的小圆圈，每个都在做同样的事，只是数字不同。</span></div>' +
+               '<div id="gCalc">' + calcInner() + '</div>' +
+               realCalcHtml() +
+               '<div class="gback"><button class="gstage" data-stage="bias">← 回到偏置实验</button></div>';
+        }
+        return h;
+      },
+      data:function(){
+        if(S.last && S.last.sample){
+          var s=S.last.sample;
+          return '<div class="gtruth"><b>真实的一次计算</b>（点下面按钮产生）：输入 ('+num(s.x[0],3)+', '+num(s.x[1],3)+
+               ') → 输出 p = <b>'+num(s.p,4)+'</b> → 判为 <b>'+(s.p>=0.5?'蓝':'红')+'</b>。' +
+               '<span class="gmuted">这是网络真实算的，和上面的猫狗示意不是一回事。</span></div>';
+        }
+        return '<div class="gtruth">做完上面 4 个小实验，点下面的按钮让 AI 真答一道题，就能看到真实数字。</div>';
+      },
+      check:function(){ return GD.cmp==='all' && S.step>=1; },
+      act:'单步：让 AI 真的答一道题',
+      actFn:function(){ doStep(true); render(); },
+      enter:function(){ GD.s3base=S.step; hl($('net') && $('net').parentNode); }
+    },
+    {
+      phase:'分析原因',
+      title:'第 4 步 · AI 怎么知道自己错了？错得多严重？',
+      reflect:1,
+      body:function(){
+        var st = lsStage(), s = realSample();
+        var y = s ? s.y : 0, p0 = s ? s.p : 0.9;
+        var bar = '<div class="gstagebar">' + (st==='A'?'第 1 段':(st==='B'?'第 2 段':(st==='C'?'第 3 段':'第 4 段'))) + ' / 4</div>';
+        if(st==='A'){
+          return bar + '<div class="gscene">回到上一步那道题：数据里写好的真实答案，和 AI 给出的预测，' +
+            '这次<b>对不上</b>。<br>' +
+            (s ? ('真实答案 y = <b>' + y + '</b>（' + (y===1?'蓝':'红') + '），AI 的预测 p = <b>' + num(p0,4) + '</b>（' + (p0>=0.5?'像蓝':'像红') + '）。')
+               : '（先走一次单步，就能看到这道题的真实数字。）') + '</div>' +
+            '<div class="gquestion">只用"对 / 错"两个字，够不够说清这个错误？' +
+            '有没有"错得更多"和"错得更少"的区别？<br><span class="gmuted">先自己想几秒，不用管任何名词。</span></div>' +
+            '<div class="gstagenav"><button class="glsstage" data-lsstage="B">▶ 我来亲手调一调预测</button></div>';
+        }
+        if(st==='B'){
+          var pp = GD.lsP, ell = bce(pp, y);
+          return bar + '<div class="gscene">假设这道题的真实答案就是 <b>y = ' + y + '</b>（' + (y===1?'蓝':'红') + '）。' +
+            '现在<b>由你决定 AI 说多少</b>：把下面的"预测 p"拖来拖去，看右边那个数怎么变。' +
+            '<span class="gmuted">数字由网页的真实公式现算，是独立教学示意，不是训练出来的结果。</span></div>' +
+            '<div class="gsliderrow"><label for="lsP">AI 的预测 p</label>' +
+            '<input type="range" class="gslider" id="lsP" data-key="lsP" min="0" max="1" step="0.01" value="' + pp + '">' +
+            '<span class="gsliderv" id="lsPv">' + num(pp,2) + '</span></div>' +
+            '<div class="gpresets">' +
+            '<button class="gpreset" data-lsp="0.5">说不准(0.5)</button>' +
+            '<button class="gpreset" data-lsp="' + (y===1?'0.1':'0.9') + '">完全说反</button>' +
+            '<button class="gpreset" data-lsp="' + (y===1?'0.9':'0.1') + '">接近正确</button></div>' +
+            '<div id="gLsCalc"><div class="gcalc">预测 p = <b>' + num(pp,2) + '</b>，真实 y = ' + y +
+            '　→　这个预测有多不好 = <b>' + num(ell,4) + '</b></div>' +
+            '<div class="gcalcnote"><b>怎么读这个数：</b>它<b>越小越好</b>——<b>0</b> 表示预测和真实答案完全一致，' +
+            '数越大表示错得越离谱。当前 ' + num(ell,4) + ' 属于' +
+            (ell<0.2?'很接近正确':(ell<0.7?'还有明显差距':'错得比较离谱')) + '。<br>' +
+            '把 p 往真实答案方向拖：这个数变小；拖到反方向：这个数变大。自己试几下。</div></div>' +
+            '<div class="gstagenav"><button class="glsstage" data-lsstage="C">▶ 看明白了吗？给它起个名字</button></div>';
+        }
+        if(st==='C'){
+          var v = s ? bce(s.p, s.y) : null;
+          return bar + '<div class="greveal"><b>你刚才反复调的那个数，叫「损失 loss」。</b><br>' +
+            '为什么需要它？因为"对 / 错"只有两档，可错也分轻重——' +
+            '两个都答错的问题，一个错得离谱、一个差一点就对，光说"都错了"分不出高下。' +
+            '损失就是给"错得多严重"打的分数。<br>' +
+            '规则：<b>预测越贴近真实答案，损失越小；越说反，损失越大。</b></div>' +
+            '<div class="gcalc">它的算法（和这个网页真正训练时用的是同一个）：<br>' +
+            '单个预测的损失 = −[ y·ln(p) + (1−y)·ln(1−p) ]<br>' +
+            '<span class="gmuted">p 是上面的"预测"，y 是"真实答案"；ln 是自然对数，你不必会算，网页替你算。</span></div>' +
+            (v!==null ? '<div class="gtruth"><b>拿这道题的真实数字验证：</b>p = ' + num(s.p,4) + '，y = ' + s.y +
+              ' → 损失 = <b>' + num(v,4) + '</b>。<span class="gmuted">这是用真实样本、真实公式算的，不是编的。</span></div>'
+              : '<div class="gtruth">先走一次单步，就能看到这道题的真实数字验证。</div>') +
+            '<div class="gstagenav"><button class="glsstage" data-lsstage="D">▶ 最后一步：两个都答错，损失一样吗？</button></div>';
+        }
+        var b1 = bce(0.1,1), b2 = bce(0.49,1), base = S.last ? S.last.loss : (S.data ? evalAcc(S.net,S.data).loss : null);
+        var hist = (S.lossHist && S.lossHist.length>=2)
+          ? '从训练记录看：第 1 步损失 ' + num(S.lossHist[0],4) + ' → 最近一步 ' + num(S.lossHist[S.lossHist.length-1],4) + '。'
+          : '（训练步数还不够，点几次「单步」就会在这里看到真实下降轨迹。）';
+        return bar + '<div class="gscene"><b>两道题都判错，损失会一样吗？</b><br>' +
+          '题①：真实 y=1（蓝），AI 说 p=0.10（很坚定地说红）→ 损失 <b>' + num(b1,4) + '</b><br>' +
+          '题②：真实 y=1（蓝），AI 说 p=0.49（差点就对了）→ 损失 <b>' + num(b2,4) + '</b><br>' +
+          '两道<b>准确率都算错</b>（都小于 0.5），可损失差了 ' + num(b1/b2,1) + ' 倍——' +
+          '<b>准确率只看对不对，损失看错得多严重</b>。</div>' +
+          '<div class="gcalc"><b>整体损失怎么来的？</b><br>' +
+          '一条题的损失会算，整批就是把每条的损失加起来，再除以题的条数（求平均）。<br>' +
+          (base!==null ? '当前整批平均损失 = <b>' + num(base,4) + '</b>（控制台里的 Loss 就是它）。' : '') +
+          '<span class="gmuted">注意：整体损失不是一个新东西，就是所有单条损失的平均。</span></div>' +
+          '<div class="gtruth"><b>为什么损失下降通常意味着在变好？</b><br>' +
+          '训练做的事，就是把预测 p 一点点挪向真实答案 y；p 越贴近 y，每条损失越小，平均下来整体损失就下降。' + hist + '</div>' +
+          '<div class="gback"><button class="glsstage" data-lsstage="A">← 回到第 1 段重看</button></div>';
+      },
+      data:function(){ return ''; },
+      check:function(){ return GD.chosen!==null && !!GD.flags.lossSeen; },
+      act:'用真实数字验证',
+      actFn:function(){
+        if(GD.chosen===null){ toast('先选一个答案，再用数字验证。'); return; }
+        GD.flags.lossSeen=true; render();
+      },
+      enter:function(){ GD.flags.lossSeen=false; GD.ls='A'; hl($('math') && $('math').parentNode); }
+    },
+    {
+      phase:'分析原因 · 重点',
+      title:'第 5 步 · 误差怎么找到"该怪谁"？',
+      reflect:2,
+      body:function(){
+        var st=bp1Stage(), s=bps();
+        var bar='<div class="gstagebar">误差追踪 · 第 ' + (st==='A'?'1':(st==='B'?'2':(st==='C'?'3':'4'))) + ' / 4 段</div>';
+        if(st==='A'){
+          var p0=s?num(s.p,4):'—', y0=s?s.y:'—';
+          var ell=(s&&S.net)?bce(s.p,s.y):null;
+          return bar + '<div class="gscene">回到你亲眼见过的那道错题<b>（来自你刚才那一步的真实训练）</b>：<br>' +
+            (s ? ('输入 = (' + num(s.x[0],3) + ', ' + num(s.x[1],3) + ')　AI 预测 p = <b>' + p0 + '</b>　真实答案 y = <b>' + y0 + '</b>' +
+                  (ell!==null ? '　这道题的损失 = <b>' + num(ell,4) + '</b>' : ''))
+                : '（点这里的 <a href="#" class="glinkstep">单步</a>，就能看到这道真实错题的数字，' +
+                  '效果和左下角「单步」按钮完全一样。）') + '</div>' +
+            '<div class="gquestion">输出<b>确实错了</b>。可网络里有那么多条连线、那么多参数——' +
+            '<b>凭什么知道该怪谁？每条线各该负多少责任？</b><br>' +
+            '<span class="gmuted">先自己想 10 秒。光知道"错了"，还不知道"该改哪里"。</span></div>' +
+            '<div class="gstagenav"><button class="gbpstage" data-bp1stage="B">▶ 亲手量一量：输出到底错多少</button></div>';
+        }
+        if(st==='B'){
+          var y=(s? s.y : 1), pp=cl3(GD.bpP,0,1), d=pp-y;
+          return bar + '<div class="gscene">这道题的真实答案就是 <b>y = ' + y + '</b>（' + (y===1?'蓝':'红') + '）。' +
+            '现在<b>由你决定 AI 说多少</b>——拖动下面的预测 p，看右边那个差怎么变。</div>' +
+            '<div class="gsliderrow"><label for="bpP">假设 AI 的预测 p</label>' +
+            '<input type="range" class="gslider" id="bpP" data-key="bpP" min="0" max="1" step="0.01" value="' + pp + '">' +
+            '<span class="gsliderv" id="bpPv">' + num(pp,2) + '</span></div>' +
+            '<div id="gBp1BCalc"><div class="gcalc">预测 p = <b>' + num(pp,2) + '</b>，真实答案 y = ' + y +
+            '　→　输出误差 δ = p − y = <b>' + num(d,2) + '</b></div>' +
+            '<div class="gcalcnote">把 p 拖向真实答案：这个差趋近 0；拖反方向：这个差变大。它正好量出了"输出错在哪、错多少"。</div></div>' +
+            '<div class="greveal"><b>现在告诉你名字：</b>这个"预测 − 答案"的差，叫<b>输出层的误差信号 δ（delta）</b>。<br>' +
+            '在输出层，δ = p − y，就这么简单——它告诉我们输出该往哪个方向改、改多少。' +
+            '<span class="src">独立教学演示：y 用真实样本的答案，"p − y"用真实公式现算；这里的 p 是你手动假设的，不是训练产生的。不改动你的网络。</span></div>' +
+            '<div class="gstagenav"><button class="gbpstage" data-bp1stage="C">▶ 这些错，怎么传回前面的神经元？</button></div>';
+        }
+        if(st==='C'){
+          var dOut=outDelta(), d2=null, d1=null;
+          if(s&&S.net){ var L=S.net.sizes.length; d2=(s.delta[L-2]&&s.delta[L-2][0]!==undefined)?s.delta[L-2][0]:null; d1=(s.delta[1]&&s.delta[1][0]!==undefined)?s.delta[1][0]:null; }
+          var w=cl3(GD.bpw,-3,3);
+          var nearZero = (dOut===null || Math.abs(dOut) < 0.02);
+          var dw=cl3(GD.demoW,-3,3), dtr=demoTransfer();
+          /* A · 先观察：真实快照 + 接近 0 的诚实提示 */
+          var html = bar + '<div class="gscene">输出层算出 δ 了。可前面的隐藏层神经元<b>没有"自己的答案"可以减</b>——它们该怎么知道自己错多少？</div>' +
+            '<div class="gtruth"><b>A · 先观察：真实那一步，各层的误差信号（来自你刚才那一步）：</b><br>' +
+            (dOut!==null ? '输出层 δ = <b>' + num(dOut,4) + '</b><br>' : '') +
+            (d2!==null ? '往回一层（隐藏层）δ = <b>' + num(d2,4) + '</b><br>' : '') +
+            (d1!==null ? '更前面一层（隐藏层）δ = <b>' + num(d1,4) + '</b><br>' : '') +
+            '<span class="gmuted">越往回，数值越不一样——因为每一层都按自己的连线重新算了一遍。</span></div>';
+          if(nearZero){
+            html += '<div class="gzero"><b>当前这条样本的误差接近 0，所以暂时看不到明显变化。这不代表反向传播没有发生。</b><br>' +
+              '<span class="gmuted">' + (dOut===null ? '你还没有点过「单步」，没有真实快照；上面先不显示数字。' : '上面那个接近 0 的 δ 是真的——输出猜得几乎对了，就没多少错要往回分。') +
+              ' 想亲手看清"误差怎么沿连接传"，请用下面这组独立示意数据。</span></div>';
+          }
+          /* 真实快照滑块：保留原有真实实验，δ≠0 时照常工作 */
+          html += '<div class="gscene">' + (nearZero ? '这组真实数字先留着。接着做一个' : '办法是沿着连线把输出的误差"分"回前一层：某条连线分回多少 = 这条线的权重 × 输出层的 δ。先拖这条真实连线试试，再做一组') + '<b>独立的小实验</b>：</div>' +
+            '<div class="gsliderrow"><label for="bpw">真实快照 · 权重 w</label>' +
+            '<input type="range" class="gslider" id="bpw" data-key="bpw" min="-3" max="3" step="0.01" value="' + w + '">' +
+            '<span class="gsliderv" id="bpwv">' + num(w,2) + '</span></div>' +
+            '<div id="gBp1CCalc"><div class="gcalc">真实快照：分回前一层的量 = 权重 w × 输出误差 δ = ' + num(w,2) + ' × ' + num(dOut===null?0:dOut,2) +
+            ' = <b>' + num(w*(dOut===null?0:dOut),4) + '</b></div>' +
+            '<div class="gcalcnote">把权重拖到 0：分回去的量变 0，这条线对这次错误"没责任"。<span class="gmuted">（这里用的是真实 δ' + (nearZero ? '，接近 0，所以怎么拖都接近 0' : '') + '）</span></div></div>' +
+            /* B · 再体验：独立非零示意实验 */
+            '<div class="gdemo">' +
+            '<div class="gdemo-title">B · 再体验：独立示意实验（非零 δ，拖动看变化）</div>' +
+            '<div class="gdemo-flag">以下为独立教学示意数据，不是当前真实训练快照。</div>' +
+            '<div class="gscene">这组数据的误差 <b>δ = ' + num(DEMO_D,2) + '</b> 是固定给的非零值，只用来演示"误差怎么沿连接传"。拖动权重，看传回去的量怎么变：</div>' +
+            '<div class="gsliderrow"><label for="demoW">示意权重 w</label>' +
+            '<input type="range" class="gslider" id="demoW" data-key="demoW" min="-3" max="3" step="0.05" value="' + dw + '">' +
+            '<span class="gsliderv" id="demoWv">' + num(dw,2) + '</span></div>' +
+            '<div id="gDemoCalc"><div class="gcalc">传回前一层的量 = 权重 w × 示意误差 δ = ' + num(dw,2) + ' × ' + num(DEMO_D,2) +
+            ' = <b>' + num(dtr,4) + '</b></div>' +
+            '<div class="gdemo-bar"><div class="gdemo-bar-fill" style="width:' + Math.min(100,Math.abs(dtr)/1.8*100).toFixed(1) + '%"></div></div>' +
+            '<div class="gcalcnote">误差大小固定 ' + num(DEMO_D,2) + '；权重越大，传回去的量越大；权重为 0 时传回去 0；权重为负，方向反过来。</div></div>' +
+            '</div>' +
+            /* C · 再理解（大白话）+ D · 最后揭晓（术语/公式） */
+            '<div class="gmuted" style="margin-top:9px"><b>C · 先用大白话说：</b>误差经过一条连接时，会被这条连接的权重"缩放"一下——权重大就传得多，权重小就传得少，权重是 0 就传不过去。这就是为什么调权重能改变误差往回传的多少。</div>' +
+            '<div class="greveal"><b>D · 现在揭晓名字：</b>误差沿连接往回传、每条连接按自己的权重乘一遍，这种从右往左逐层算出来的办法叫<b>链式法则</b>。<br>' +
+            '输出层能直接 p − y（特例化简）；隐藏层只能老实算：<b>本层 δ =（按权重分回来的误差之和）×（开关的变化率）</b>，这里开关变化率 = ' + actDerivName() + '。<br>' +
+            '<span class="src">真实性说明：上面"真实快照"一栏来自 S.last.sample；这组示意数据独立于网络与训练状态，用真实公式 w×δ 现算，不写回任何参数、不消耗训练步数；不操作它也能点「下一步」。</span></div>' +
+            '<div class="gstagenav"><button class="gbpstage" data-bp1stage="D">▶ 我明白了，看每条线怎么领到"调整单"</button></div>';
+          return html;
+        }
+        return bar + '<div class="greveal"><b>把第 5 步记牢三句话：</b><br>' +
+          '① 误差<b>不是</b>"原样平均分给每条线"——每条线都乘了自己的权重，每个神经元都乘了开关的变化率。<br>' +
+          '② δ 是"<b>这个神经元该为这次错误负多少责任</b>"的信号，它<b>不是权重本身，也不是错了几次</b>。<br>' +
+          '③ 现在每个神经元都有了自己的 δ——下一步，看每条线怎么据此领到自己的"调整单"（梯度）。</div>' +
+          '<div class="gback"><button class="gbpstage" data-bp1stage="A">← 回到第 1 段重看</button></div>';
+      },
+      data:function(){ return ''; },
+      check:function(){ return true; },
+      act:'看完整段后点「下一步」继续',
+      actFn:function(){ toast('点右下角「下一步」继续，或点「上一步」回头看。'); },
+      enter:function(){
+        GD.bp1='A';
+        var s=bps();
+        GD.bpP = s ? cl3(s.p,0,1) : 0.5;
+        GD.bpw = outWBefore()!==null ? cl3(outWBefore(),-3,3) : 0.5;
+        hl($('net') && $('net').parentNode);
+      }
+    },
+    {
+      phase:'分析原因 · 重点',
+      title:'第 6 步 · 每个参数拿到一张"调整单"？',
+      reflect:3,
+      body:function(){
+        var st=bp2Stage(), s=bps(), L=S.net?S.net.sizes.length:2;
+        var bar='<div class="gstagebar">调整单 · 第 ' + (st==='A'?'1':(st==='B'?'2':(st==='C'?'3':'4'))) + ' / 4 段</div>';
+        if(st==='A'){
+          var w0=outWBefore();
+          return bar + '<div class="gscene">上一步，每个神经元都拿到了自己的 δ（责任信号）。<br>' +
+            '可真正要改的，是<b>连线上的权重</b>。每条线该拿一张什么样的"调整单"？<br>' +
+            (w0!==null ? '先聚焦一条真实连线：输出层第 1 条连线，<b>更新前的权重 w = ' + num(w0,4) + '</b>。'
+                       : '（先在左边点一次「单步」，就能看到真实连线的权重。）') + '</div>' +
+            '<div class="gquestion"><b>这张"调整单"要写什么，才能既说清往哪调、又说清调多少？</b><br>' +
+            '<span class="gmuted">先想几秒，再亲手把它拼出来。</span></div>' +
+            '<div class="gstagenav"><button class="gbp2stage" data-bp2stage="B">▶ 亲手拼出这张调整单</button></div>';
+        }
+        if(st==='B'){
+          var d=cl3(GD.bpd,-3,3), a=cl3(GD.bpa,-3,3);
+          return bar + '<div class="gscene">一条连线的调整单，由<b>两个数相乘</b>得到。两个滑块都先放上真实那一步的数，你亲手拖一拖：</div>' +
+            '<div class="gsliderrow"><label for="bpd">① 责任 δ（神经元分到的）</label>' +
+            '<input type="range" class="gslider" id="bpd" data-key="bpd" min="-3" max="3" step="0.01" value="' + d + '">' +
+            '<span class="gsliderv" id="bpdv">' + num(d,2) + '</span></div>' +
+            '<div class="gsliderrow"><label for="bpa">② 输入端的值 a（这条线那头）</label>' +
+            '<input type="range" class="gslider" id="bpa" data-key="bpa" min="-3" max="3" step="0.01" value="' + a + '">' +
+            '<span class="gsliderv" id="bpav">' + num(a,2) + '</span></div>' +
+            '<div id="gBp2BCalc"><div class="gcalc">δ × a = ' + num(d,2) + ' × ' + num(a,2) + ' = <b>' + num(d*a,4) + '</b></div>' +
+            '<div class="gcalcnote">把 δ 拖到 0：结果变 0；把 a 拖到 0：结果也变 0。<b>两个数缺一不可</b>——这就是"相乘"的意思。</div></div>' +
+            '<div class="greveal"><b>现在告诉你名字：</b>δ × a 这个乘积，就叫这条连线的<b>梯度 ∂L/∂w</b>。<br>' +
+            '它是"这条线该往哪调、调多少"的依据。' +
+            '<span class="src">独立教学演示：δ 和 a 的默认值来自真实那一步（S.last.sample），"相乘"用真实公式现算；滑块是你手动假设的值，不代表训练结果，不改动你的网络。</span></div>' +
+            '<div class="gstagenav"><button class="gbp2stage" data-bp2stage="C">▶ 梯度到底是什么？我再看清楚</button></div>';
+        }
+        if(st==='C'){
+          var d=cl3(GD.bpd,-3,3), a=cl3(GD.bpa,-3,3), gAll=null;
+          if(S.last && S.last.gW && S.last.gW[L-1]) gAll=S.last.gW[L-1][0][0];
+          return bar + '<div class="greveal"><b>梯度不是权重本身，也不是错了几次。</b><br>' +
+            '它表示：<b>这个权重如果增加一点点，损失会怎么变</b>。<br>' +
+            '・符号（正 / 负）＝往哪个方向调能让损失变小；<br>・大小＝这一步该调多猛。</div>' +
+            '<div class="gscene"><b>注意：不同位置的"调整单"，δ 的来源不一样。</b><br>' +
+            '・输出层的连线：δ = p − y（上一步 B 段你亲手算过）。<br>' +
+            '・隐藏层的连线：δ = 按权重分回来的加权误差 × 开关变化率（上一步 C 段）。<br>' +
+            '・<b>偏置</b>：它的调整单<b>只有 δ，不乘 a</b>——因为偏置没有"输入端"。</div>' +
+            '<div class="gtruth"><b>还有一点要诚实：</b>你刚才算的 δ × a 是<b>一条样本、一条连线</b>的贡献。<br>' +
+            '网页真正训练时，是把同一条线在<b>所有样本</b>上的这个乘积<b>求平均</b>，才得到最终用的梯度。<br>' +
+            (gAll!==null ? '真实那一步，这条输出层连线的整体梯度 g = <b>' + num(gAll,5) + '</b>（来自全部 ' + (S.last.N||'—') + ' 条样本平均）。' : '') +
+            '<span class="src">g 来自 S.last.gW，是真实训练算出的整批平均；上面的 δ×a 是单样本教学演示，两者数值本就不同，别混为一谈。</span></div>' +
+            '<div class="gstagenav"><button class="gbp2stage" data-bp2stage="D">▶ 看真实训练怎么用梯度改参数</button></div>';
+        }
+        var wB=outWBefore(), g=(S.last&&S.last.gW&&S.last.gW[L-1])?S.last.gW[L-1][0][0]:null;
+        var wA=(S.net&&S.net.W[L-1])?S.net.W[L-1][0][0]:null, eta=stepLr();
+        var pAfter=null, lossBefore=null, lossAfter=null;
+        if(s && S.net){ var f=forward(S.net, s.x); pAfter=f.a[f.a.length-1][0]; lossBefore=bce(s.p,s.y); lossAfter=bce(pAfter,s.y); }
+        return bar + '<div class="gscene">下面<b>全部来自你刚才那一步的真实训练记录</b>，不是示意：</div>' +
+          '<div class="gtruth">' +
+          '① 更新前权重 w = <b>' + num(wB,4) + '</b><br>' +
+          '② 反向传播算出的梯度 g = <b>' + num(g,5) + '</b><br>' +
+          '③ 本步实际学习率 η = <b>' + num(eta,2) + '</b><br>' +
+          '④ 更新：w − η×g = ' + num(wB,4) + ' − ' + num(eta,2) + '×' + num(g===null?0:g,5) + ' = <b>' + num(wB===null?0:(wB-eta*g),4) + '</b><br>' +
+          '⑤ 更新后权重 w = <b>' + num(wA,4) + '</b>（和算式一致 ✓）<br>' +
+          (pAfter!==null ? '⑥ 这条样本：预测 p ' + num(s.p,4) + ' → <b>' + num(pAfter,4) + '</b>，损失 ' + num(lossBefore,4) + ' → <b>' + num(lossAfter,4) + '</b>' : '') +
+          '</div>' +
+          '<div class="greveal"><b>分清两个名字（这是本阶段最关键的一句）：</b><br>' +
+          '・上面 B、C 段算梯度（δ×a），从头到尾<b>没有动参数</b>——这叫<b>反向传播</b>：只负责算出"每条线该怎么调"。<br>' +
+          '・真正拿梯度去改参数、让损失朝下降方向走的，是<b>梯度下降</b>：新参数 = 旧参数 − 学习率 × 梯度。<br>' +
+          '・<b>学习率 η</b> 控制"这一步迈多大"：大，改得猛；小，改得稳。' +
+          '<span class="gmuted">诚实提醒：单步不一定每次损失都降，但方向对，多练几次整体会往好走。</span></div>' +
+          '<div class="gback"><button class="gbp2stage" data-bp2stage="A">← 回到第 1 段重看</button></div>';
+      },
+      data:function(){ return ''; },
+      check:function(){ return true; },
+      act:'看完整段后点「下一步」继续',
+      actFn:function(){ toast('点右下角「下一步」继续，或点「上一步」回头看。'); },
+      enter:function(){
+        GD.bp2='A';
+        var d=outDelta(), a=aPrev();
+        GD.bpd = d!==null ? cl3(d,-3,3) : -0.5;
+        GD.bpa = a!==null ? cl3(a,-3,3) : 0.5;
+        hl($('math') && $('math').parentNode);
+      }
+    },
+    {
+      phase:'验证理解',
+      title:'第 7 步 · 想一想：光知道错在哪，会自动变好吗？',
+      reflect:4,
+      body:function(){
+        return '这是很多人容易搞混的地方，先想 10 秒再选。<span class="gmuted">选错了没关系，我会告诉你为什么。</span>';
+      },
+      question:'反向传播已经算出了每个参数的梯度。如果到此为止、什么都不改，下一次预测会因为"知道了错误"就自动变准吗？',
+      options:[{t:'会，知道错了自然就准了'},{t:'不会，必须真的动手改参数'}],
+      onPick:function(i){
+        if(i===1) return '<b>答对了。</b>知道错在哪 ≠ 已经改了。光算出梯度，参数一点没动，下次还是老样子。';
+        return '<b>这是个很常见的误会。</b>反向传播只负责"算出该往哪改"，它并不会动参数。' +
+          '所以光知道错了，下次不会自动变准——必须有人真的去改。那个人叫"梯度下降"，下一步就是它。';
+      },
+      data:function(){
+        return '<span class="gmuted">关键区分：<b>反向传播 = 算方向</b>（算出梯度），<b>梯度下降 = 照着方向走一步</b>（真的改参数）。两件事，别混为一谈。</span>';
+      },
+      check:function(){ return GD.chosen!==null; },
+      act:'明白了，看 AI 怎么动手改',
+      actFn:function(){
+        if(GD.chosen===null) toast('先选一个答案再继续。');
+        else toast('点右下角「下一步」，去看 AI 怎么动手改。');
+      },
+      enter:function(){ hl('guideCard'); }
+    },
+    {
+      phase:'亲自实验',
+      title:'第 8 步 · AI 怎么动手改？（梯度下降）',
+      body:function(){
+        var st=GD.s8||'A';
+        var bar='<div class="gstagebar">动手改 · 第 ' + (st==='A'?'1':(st==='B'?'2':(st==='C'?'3':'4'))) + ' / 4 段</div>';
+        if(st==='A'){
+          if(!S.last || !S.last.sample) return bar + '<div class="gscene">先点下面的「单步」，产生一次真实改动，再来看这条连线发生了什么。</div>';
+          var wB=S.last.prev.W[1][0][0], wA=S.net.W[1][0][0];
+          return bar + '<div class="gscene">看一条真实连线，<b>它真的变了</b>：</div>' +
+            '<div class="gtruth">改之前的权重 w = <b>' + num(wB,4) + '</b><br>' +
+            '这一步之后，w = <b>' + num(wA,4) + '</b><br>' +
+            '<span class="gmuted">先别管为什么——你已经亲眼看到它被改了。下面亲手控制这一步迈多大。</span></div>' +
+            '<div class="gstagenav"><button class="gs8stage" data-s8stage="B">▶ 亲手调：这一步迈多大</button></div>';
+        }
+        if(st==='B'){
+          var wB=(S.last&&S.last.prev)?S.last.prev.W[1][0][0]:0, g=(S.last&&S.last.gW)?S.last.gW[1][0][0]:0;
+          return bar + '<div class="gscene">这个旋钮（下面滑块）控制<b>这一步迈多大</b>。拖动它，看按真实公式算出的新权重怎么变。</div>' +
+            '<div class="gtryslider"><div class="gsliderrow"><label>这一步想迈多大（η）</label>'+
+            '<input type="range" class="gslider" data-key="lrTry" min="0.02" max="3" step="0.02" value="'+GD.lrTry+'">'+
+            '<span class="gsliderv" id="lrTryv">'+num(GD.lrTry,2)+'</span></div>'+
+            '<div id="gLrTryCalc">'+lrTryCalc(wB,g,GD.lrTry)+'</div></div>'+
+            '<div class="gcalcnote">这是<b>独立试算</b>，按真实公式算，不改动你的网络。要真正改网络，点左下角「单步」。</div>' +
+            '<div class="gstagenav"><button class="gs8stage" data-s8stage="C">▶ 说说你观察到什么</button></div>';
+        }
+        if(st==='C'){
+          return bar + '<div class="gscene">先自己说一句（<b>不用背术语</b>）：旋钮拧大，这一步会怎样？</div>' +
+            '<div class="gqrow"><textarea class="g8input" data-k="g8" placeholder="用你自己的话写一句…">'+escapeHtml(GD.g8text||'')+'</textarea>' +
+            '<div class="gqtools"><button class="g8hint">给点提示</button><button class="g8check">看看我抓住了什么</button></div>' +
+            (GD.g8hint?'<div class="ghint">提示：旋钮越大，减掉的那一项越大，权重一步改得越多。太大可能一步跨过头。</div>':'') +
+            (GD.g8fb?'<div class="gfeedback">'+GD.g8fb+'</div>':'') + '</div>' +
+            '<div class="gstagenav"><button class="gs8stage" data-s8stage="D">▶ 揭晓：刚才这套动作叫什么</button></div>';
+        }
+        var wB=(S.last&&S.last.prev)?S.last.prev.W[1][0][0]:0, g=(S.last&&S.last.gW)?S.last.gW[1][0][0]:0, lr=stepLr();
+        return bar + '<div class="greveal"><b>你刚才做的这套动作，叫梯度下降。</b><br>' +
+          '<b>新参数 = 旧参数 − 学习率 × 梯度</b><br>' +
+          '・梯度：告诉你往哪改、改多少（第 6 步你拼出的那张"调整单"）。<br>' +
+          '・学习率：你刚才拧的旋钮，控制这一步迈多大。<br>' +
+          '分工：<b>反向传播负责算（梯度），梯度下降负责改（参数）。</b></div>' +
+          (S.last?'<div class="gtruth">那次真实更新：w 从 '+num(wB,4)+' → '+num(S.net.W[1][0][0],4)+
+            '，η='+num(lr,2)+'，g='+num(g,5)+'，校验 '+num(wB,4)+' − '+num(lr,2)+'×'+num(g,5)+' = '+num(wB-lr*g,4)+' ✓</div>':'') +
+          '<div class="gback"><button class="gs8stage" data-s8stage="A">← 回到第 1 段重看</button></div>';
+      },
+      data:function(){ return ''; },
+      check:function(){ return S.step >= 1; },
+      act:'单步：亲眼看见参数被改',
+      actFn:function(){ doStep(true); render(); },
+      enter:function(){ GD.s8base=S.step; GD.s8='A'; hl($('math') && $('math').parentNode); }
+    },
+    {
+      phase:'观察现象',
+      title:'第 9 步 · 改完之后，有没有变好？',
+      reflect:5,
+      body:function(){
+        return '参数改了，AI 会用<b>新参数重新算一遍</b>。我们对比"改之前"和"改之后"的真实分数和损失。<br>' +
+          '<span class="gmuted">要诚实：单步不一定每次都让损失下降，有时会有小反复；但只要方向对，整体趋势是往好的走。</span>';
+      },
+      data:function(){
+        var a=GD.before, b=snap();
+        if(!a) return '点下面的按钮，再做一步看前后对比。';
+        return '改动前：损失 <b>' + num(a.loss,4) + '</b> / 准确率 <b>' + pct(a.acc) + '</b>（第 ' + a.step + ' 步）　→　' +
+          '改动后：损失 <b>' + num(b.loss,4) + '</b> / 准确率 <b>' + pct(b.acc) + '</b>（第 ' + b.step + ' 步）。';
+      },
+      check:function(){ return S.step - GD.s9base >= 1; },
+      act:'再做一步，看前后对比',
+      actFn:function(){ doStep(true); render(); },
+      enter:function(){ GD.s9base=S.step; GD.before=snap(); hl(document.querySelector('.stat')); }
+    },
+    {
+      phase:'观察现象',
+      title:'第 10 步 · 为什么 AI 要练很多次？',
+      reflect:6,
+      body:function(){
+        return '一次只改一点点，看不出大变化。<b>损失曲线</b>记录着每次训练后的损失：如果它整体往下走、' +
+          '准确率往上升、决策边界越来越清楚，就说明 AI 真的学会了。<br>' +
+          '<span class="gmuted">一次不够，重复很多次才够——这就是"训练"。</span>';
+      },
+      data:function(){
+        var a=GD.learnSnap, b=snap();
+        return '连学前：损失 <b>' + num(a.loss,4) + '</b> / 准确率 <b>' + pct(a.acc) + '</b>　→　' +
+          '现在（第 ' + b.step + ' 步）：损失 <b>' + num(b.loss,4) + '</b> / 准确率 <b>' + pct(b.acc) + '</b>。';
+      },
+      check:function(){ return S.step - GD.s10base >= 10; },
+      act:'连学几秒，看曲线变化',
+      actFn:function(){ if(S.playing) playToggle(); playFor(5000); },
+      enter:function(){ GD.s10base=S.step; GD.learnSnap=snap(); hl($('loss') && $('loss').parentNode); }
+    },
+    {
+      phase:'亲自实验 · 探究',
+      title:'第 11 步 · 探究：学习率调大调小会怎样？',
+      reflect:7,
+      body:function(){
+        return '<div class="gscene">三次训练，用<b>完全相同的题目、网络、起点、步数</b>，只改一个旋钮——每次迈多大。' +
+          '先猜，再跑，然后自己看图比较。<span class="gmuted">数据来自三次真实训练，不是预填数字。</span></div>';
+      },
+      question:'步子迈得太大，最可能发生什么？',
+      options:[{t:'学得又快又稳'},{t:'可能越过最优点、来回震荡甚至发散'},{t:'完全没有影响'}],
+      answer:1,
+      onPick:function(i){
+        return '你选了「<b>' + STEPS[GD.step].options[i].t + '</b>」。先记住猜想，跑完三次真实训练后，' +
+          '<b>正确答案会用绿色标出来</b>，看你的猜想应不应验。';
+      },
+      data:function(){
+        if(!GD.lrRan) return '选好猜想后，点下面的按钮，跑三次公平对比实验。';
+        var ans=STEPS[GD.step].answer, ansTxt=STEPS[GD.step].options[ans].t;
+        var mine=GD.chosen;
+        var reveal='<div class="gtruth"><b>答案揭晓（下面绿色那一栏）：</b>正确的是「<b>' + ansTxt + '</b>」。' +
+          (mine===ans ? '<b>你选对了！</b>'
+            : (mine!==null ? '你当时选的是「' + STEPS[GD.step].options[mine].t + '」——对照上面的绿色选项。' : '')) + '</div>';
+        var r=GD.lrResults, s=reveal+'<table class="cmp"><tr><th>学习率</th><th>初始损失</th><th>30 步后损失</th><th>准确率</th><th>一条权重 w</th><th>方向翻转</th><th>结果</th></tr>';
+        var names=['小 0.08','中 0.50','大 8.00'];
+        for(var i=0;i<r.length;i++){
+          s+='<tr><td>'+names[i]+'</td><td>'+num(r[i].loss0,4)+'</td><td>'+num(r[i].loss1,4)+
+             '</td><td>'+pct(r[i].acc1)+'</td><td>'+num(r[i].w0,3)+' → '+num(r[i].w1,3)+
+             '</td><td>'+r[i].flips+' 次</td><td>'+verdict4(r[i])+'</td></tr>';
+        }
+        s+='</table><div class="glrcurve">'+lrChart(r)+'</div>';
+        s+='<div class="gquestion">先自己看：三组里，哪一组的损失<b>不降反升</b>？它每一步的方向是不是来回翻？</div>';
+        if(!GD.lrReveal){
+          s+='<div class="gstagenav"><button class="lr-reveal">我自己看完了，揭晓结论</button></div>';
+        } else {
+          s+='<div class="gtruth"><b>揭晓结论：</b>三次都从完全相同的初始网络出发，同样 30 步，只差 η。<br>' +
+             '<b>小 η（0.08）</b>：每步挪一点点，30 步后损失 '+num(r[0].loss1,4)+'、准确率 '+pct(r[0].acc1)+'，还没学够。<br>' +
+             '<b>中 η（0.50）</b>：步子合适，损失平稳降到 '+num(r[1].loss1,4)+'，准确率 '+pct(r[1].acc1)+'。<br>' +
+             '<b>大 η（8.00）</b>：步子太大，跨过最优点来回横跳（方向翻转 '+r[2].flips+' 次），' +
+             '损失反而从 '+num(r[2].loss0,4)+' 涨到 '+num(r[2].loss1,4)+'——这就是"过大导致不稳定"的真实证据。<br>' +
+             '<span class="gmuted">注意：<b>损失</b>衡量错得多严重，<b>准确率</b>是答对的比例，二者不是一回事。</span></div>';
+        }
+        return s;
+      },
+      check:function(){ return GD.chosen!==null && GD.lrRan; },
+      act:'跑三次公平对比实验',
+      actFn:function(){
+        if(GD.chosen===null){ toast('先选一个猜想，再跑实验。'); return; }
+        var lrs=[0.08,0.5,8.0];
+        GD.lrResults = lrs.map(function(lr){ return runLrExp(lr, 30); });
+        GD.lrRan=true; render();
+      },
+      enter:function(){ GD.lrRan=false; GD.lrResults=null; GD.lrReveal=false; hl('lr'); }
+    },
+    {
+      phase:'总结复盘 · 12A',
+      title:'第 12 步 · 一整轮，到底发生了什么？',
+      body:function(){
+        var a=GD.base, b=snap();
+        return '<div class="gscene">你已经亲手走完了一整轮。先看这条链，是不是每一步你都做过？<br>' +
+          '<div class="gfullchain"><span class="chain">预测 →比答案 →算损失 →反向传播 →梯度下降 →再预测 →重复</span><br>' +
+          '<span class="role">算答案　比错多少　错多严重　算出每个参数该怎么调　真的去改　用新参数再算　一次次来</span></div></div>' +
+          '<div class="greal">本次真实记录：训练 <b>' + b.step + '</b> 步；准确率 ' + pct(a.acc) + ' → ' + pct(b.acc) +
+          '；损失 ' + num(a.loss,4) + ' → ' + num(b.loss,4) +
+          '<span class="src">损失和准确率不是一回事：损失看"错得多严重"，准确率看"猜对了多少"。' +
+          (b.step===0?'现在训练 0 步，所以两者还没变化——这不是"训练没用"，是你还没开始练。':'')+'</span></div>';
+      },
+      question:'下面哪句话最准确地描述了"AI 是怎么从错误中学习的"？',
+      options:[
+        {t:'AI 知道自己错了，下次就自动答对'},
+        {t:'预测 → 和答案比 → 算损失 → 反向传播算每个参数该怎么调 → 梯度下降真的去改 → 重复多次，越来越准'},
+        {t:'AI 把做错的题删掉，只记住做对的'}
+      ],
+      onPick:function(i){
+        if(i===1) return '<b>完全正确！</b>你已经在用自己的话讲出 AI 的学习过程了。';
+        var miss = (i===0)
+          ? '你漏掉了最关键的两步：<b>反向传播算梯度</b>和<b>梯度下降改参数</b>。光"知道错了"是不会自动变好的——这正是第 7 步验证过的。'
+          : 'AI 不会"删掉错题"，它是<b>调整内部参数</b>来学会的。回想第 8 步：参数 w 从旧值被改成了新值。';
+        return '<b>还差一点。</b>' + miss + '<br><span class="gmuted">想再看一遍，可用右下角「上一步」回去。</span>';
+      },
+      data:function(){ return ''; },
+      check:function(){ return false; },
+      act:'下一步：换个新情境',
+      actFn:function(){},
+      enter:function(){ clearHl(); hl('guideCard'); }
+    },
+    {
+      phase:'总结复盘 · 12B',
+      title:'第 13 步 · 换个情境，你会判断吗？',
+      body:function(){
+        return '<div class="gscene">有人做了这样一次实验：模型预测错了，损失也算出来了，梯度也算出来了，' +
+          '可他<b>把学习率调成了 0</b>，然后训练了 100 步。</div>' +
+          '<div class="gfullchain"><span class="chain">新参数 = 旧参数 − 学习率 × 梯度</span><br>' +
+          '<span class="role">如果学习率 = 0，这一项会变成多少？参数还动不动？</span></div>';
+      },
+      question:'这 100 步训练后，模型会怎样？',
+      options:[
+        {t:'参数一步都没动，损失基本不变——因为 0 × 梯度 = 0'},
+        {t:'参数每次都动很多，很快学会'},
+        {t:'损失一定一路下降，只是慢一点'}
+      ],
+      answer:0, answerNow:true,
+      onPick:function(i){
+        if(i===0) return '<b>对，你抓住了关键。</b>学习率为 0，更新量就是 0，参数原地不动。' +
+          '<span class="gmuted">这就是学习率的作用：它控制每一步迈多大。太大可能震荡甚至发散（第 11 步你见过 8.0），太小或为 0 就几乎学不动。</span>';
+        return '<b>再想想。</b>看这条公式：新参数 = 旧参数 − <b>学习率</b> × 梯度。把学习率换成 0 代进去，新参数和旧参数还会不一样吗？' +
+          '<span class="gmuted">不必记术语，动手把 0 代进公式算一遍就清楚了。</span>';
+      },
+      data:function(){ return ''; },
+      check:function(){ return GD.chosen === 0; },
+      act:'下一步：用自己的话讲一遍',
+      actFn:function(){},
+      enter:function(){ clearHl(); }
+    },
+    {
+      phase:'总结复盘 · 12C',
+      title:'第 14 步 · 用自己的话讲一遍（不考术语）',
+      body:function(){
+        var qi=GD.openIdx, total=OPEN_QS.length;
+        if(GD.openDone || qi>=total){
+          var a=GD.base, b=snap();
+          return '<div class="greal"><b>你走完了整条路。</b><br>' +
+            '从"看到一张照片怎么判断猫狗"，到亲手算出误差、拼出梯度、调学习率、看损失曲线——' +
+            '这些你都用真实数据做过一遍。<br>' +
+            '<span class="src">本次真实记录：训练 ' + b.step + ' 步，准确率 ' + pct(a.acc) + ' → ' + pct(b.acc) +
+            '，损失 ' + num(a.loss,4) + ' → ' + num(b.loss,4) + '。</span></div>' +
+            '<div class="gsummary"><b>一句话总结：</b>AI 用当前参数做预测 → 发现错了就算损失 → ' +
+            '反向传播算出每个参数该怎么调（不动参数）→ 梯度下降按学习率真的去改 → 重复很多次，就学会了。</div>' +
+            '<div class="gjumpbar"><span class="gmuted">想再看一遍？</span>' +
+            '<button class="gjump" data-step="4">误差怎么传回</button>' +
+            '<button class="gjump" data-step="7">梯度下降</button>' +
+            '<button class="gjump" data-step="10">学习率实验</button></div>';
+        }
+        var q=OPEN_QS[qi], ans=GD.openAnswers[qi]||'';
+        return '<div class="gscene">用自己的话写一两句就行，<b>不用背术语、不要求全对</b>。写不出来也可以点「跳过这题」。<br>' +
+          '<span class="gmuted">第 ' + (qi+1) + ' / ' + total + ' 题 · 你想好再写，也可以先看提示。</span></div>' +
+          '<div class="gqrow"><div class="gqtitle">' + q.q + '</div>' +
+          '<textarea class="gqinput" data-qi="' + qi + '" placeholder="用你自己的话写一两句…">' + escapeHtml(ans) + '</textarea>' +
+          '<div class="gqtools"><button class="ghintbtn" data-qi="' + qi + '">我需要一点提示</button>' +
+          '<button class="gcheckbtn" data-qi="' + qi + '">看看我抓住了什么</button></div>' +
+          (GD.openHinted[qi]?'<div class="ghint">提示：' + q.hint + '</div>':'') +
+          (GD.openFeedback[qi]?'<div class="gfeedback">' + GD.openFeedback[qi] + '</div>':'') + '</div>' +
+          '<div class="gstagenav"><button class="gopenprev"' + (qi===0?' disabled':'') + '>← 上一题</button>' +
+          '<button class="gopennext">跳过这题 →</button>' +
+          '<button class="gopendone">写好了，看总结</button></div>';
+      },
+      data:function(){ return ''; },
+      check:function(){ return false; },
+      act:'完成探究，进入自由实验',
+      actFn:function(){ guideExit(); },
+      enter:function(){ clearHl(); }
+    }
+  ];
+
+  function render(){
+    var s = STEPS[GD.step]; if(!s) return;
+    $('gTitle').textContent = s.title;
+    $('gBadge').textContent = '探究实验 · 第 ' + (GD.step+1) + ' / ' + STEPS.length + ' 步 · ' + s.phase;
+    var dots='', i;
+    for(i=0;i<STEPS.length;i++) dots += '<i class="' + (i===GD.step?'on':(i<GD.step?'done':'')) + '"></i>';
+    $('gDots').innerHTML = dots;
+    var h = s.body();
+    if(s.question) h += '<div class="gquestion">' + s.question + '</div>';
+    if(s.options){
+      h += '<div class="gopts">';
+      for(i=0;i<s.options.length;i++){
+        var cls='gopt' + (GD.chosen===i?' sel':'');
+        if(s.answer===i && (s.answerNow ? GD.chosen!==null : GD.lrRan)) cls += ' correct';
+        h += '<button class="' + cls + '" data-opt="' + i + '">' + s.options[i].t + '</button>';
+      }
+      h += '</div>';
+      if(GD.chosen!==null && s.onPick) h += '<div class="gpick">' + s.onPick(GD.chosen) + '</div>';
+    }
+    h += '<div class="gdata">' + s.data() + '</div>';
+    /* 五期三批：分布式知识内化——体验后的一句自我解释（默认折叠，不强制） */
+    if(s.reflect !== undefined && s.reflect !== null){
+      var ri=s.reflect, rq=REFLECTS[ri], isOpen=!!GD.reflectOpen[ri];
+      h += '<div class="greflect"><span class="greflect-q" data-ri="'+ri+'">' +
+        (isOpen?'▾':'▸') + ' 用自己的话说说：' + rq.q + '</span>';
+      if(isOpen){
+        h += '<div class="greflect-box"><div class="rq">'+rq.q+'</div>' +
+          '<textarea class="rf-input" data-ri="'+ri+'" placeholder="用你自己的话写一句就行，不用背术语…">'+escapeHtml(GD.reflectText[ri]||'')+'</textarea>' +
+          '<div class="gqtools"><button class="rf-hint" data-ri="'+ri+'">给点提示</button>' +
+          '<button class="rf-check" data-ri="'+ri+'">看看我抓住了什么</button>' +
+          '<button class="rf-close" data-ri="'+ri+'">收起</button></div>' +
+          (GD.reflectHint[ri]?'<div class="ghint">提示：'+rq.hint+'</div>':'') +
+          (GD.reflectFb[ri]?'<div class="gfeedback">'+GD.reflectFb[ri]+'</div>':'') + '</div>';
+      }
+      h += '</div>';
+    }
+    $('gBody').innerHTML = h;
+    /* 段内回看：第4/5/6步 A→B→C→D 可逐段往回看（D→C→B→A）。
+       复用现有分段按钮的 class/attr 与其绑定，不触碰大步骤的「上一步/下一步」，不自动跳步。 */
+    (function(){
+      var cfg=null, c;
+      if(GD.step===3){ c=lsStage(); if(c!=='A') cfg={cls:'glsstage',attr:'data-lsstage',cur:c}; }
+      else if(GD.step===4){ c=bp1Stage(); if(c!=='A') cfg={cls:'gbpstage',attr:'data-bp1stage',cur:c}; }
+      else if(GD.step===5){ c=bp2Stage(); if(c!=='A') cfg={cls:'gbp2stage',attr:'data-bp2stage',cur:c}; }
+      if(!cfg) return;
+      var order=['A','B','C','D'], idx=order.indexOf(cfg.cur);
+      if(idx<1) return;
+      var prev=order[idx-1];
+      var nav=$('gBody').querySelector('.gstagenav') || $('gBody').querySelector('.gback');
+      if(!nav) return;
+      var b=document.createElement('button');
+      b.className=cfg.cls;
+      b.setAttribute(cfg.attr, prev);
+      b.textContent='← 回看第 ' + idx + ' 段';
+      nav.insertBefore(b, nav.firstChild);
+    })();
+    var opts = $('gBody').querySelectorAll('.gopt');
+    for(i=0;i<opts.length;i++){
+      opts[i].onclick = (function(btn){
+        return function(){ GD.chosen = parseInt(btn.getAttribute('data-opt'),10); render(); };
+      })(opts[i]);
+    }
+    var cmps = $('gBody').querySelectorAll('.gcmp');
+    for(i=0;i<cmps.length;i++){
+      cmps[i].onclick = (function(btn){
+        return function(){ GD.cmp = btn.getAttribute('data-cmp'); render(); };
+      })(cmps[i]);
+    }
+    /* 真人反馈修复：题目里的「单步」链接，直接调用左下角 #step 按钮的真实 onclick */
+    var linksteps = $('gBody').querySelectorAll('.glinkstep');
+    for(i=0;i<linksteps.length;i++){
+      linksteps[i].onclick = (function(a){
+        return function(ev){
+          if(ev && ev.preventDefault) ev.preventDefault();
+          var sb=$('step'); if(sb && sb.onclick) sb.onclick.call(sb);
+          render();
+        };
+      })(linksteps[i]);
+    }
+    var stages = $('gBody').querySelectorAll('.gstage');
+    for(i=0;i<stages.length;i++){
+      stages[i].onclick = (function(btn){
+        return function(){ GD.cmp = btn.getAttribute('data-stage'); render(); };
+      })(stages[i]);
+    }
+    /* 第4步错误与损失分段：独立 class，避免与第3步 .gstage(GD.cmp) 冲突 */
+    var lsstages = $('gBody').querySelectorAll('.glsstage');
+    for(i=0;i<lsstages.length;i++){
+      lsstages[i].onclick = (function(btn){
+        return function(){ GD.ls = btn.getAttribute('data-lsstage'); render(); };
+      })(lsstages[i]);
+    }
+    /* 第三阶段：第5步(.gbpstage)/第6步(.gbp2stage)分段，彼此及与前段均隔离 */
+    var bp1stages = $('gBody').querySelectorAll('.gbpstage');
+    for(i=0;i<bp1stages.length;i++){
+      bp1stages[i].onclick = (function(btn){
+        return function(){ GD.bp1 = btn.getAttribute('data-bp1stage'); render(); };
+      })(bp1stages[i]);
+    }
+    var bp2stages = $('gBody').querySelectorAll('.gbp2stage');
+    for(i=0;i<bp2stages.length;i++){
+      bp2stages[i].onclick = (function(btn){
+        return function(){ GD.bp2 = btn.getAttribute('data-bp2stage'); render(); };
+      })(bp2stages[i]);
+    }
+    var presets = $('gBody').querySelectorAll('.gpreset');
+    for(i=0;i<presets.length;i++){
+      presets[i].onclick = (function(btn){
+        return function(){
+          var p=btn.getAttribute('data-preset'), d=demoSt();
+          if(p==='ear'){ d.ear=1; d.whisk=0; }
+          else if(p==='whisk'){ d.ear=0; d.whisk=1; }
+          else if(p==='both'){ d.ear=0.5; d.whisk=0.5; }
+          else if(p==='neg'){ d.ear=-1; d.whisk=0.5; }
+          render();
+        };
+      })(presets[i]);
+    }
+    var sliders = $('gBody').querySelectorAll('.gslider');
+    for(i=0;i<sliders.length;i++){
+      sliders[i].oninput = (function(el){
+        return function(){
+          var k=el.getAttribute('data-key'), v=parseFloat(el.value);
+          if(k==='lsP' && isFinite(v)){
+            GD.lsP=v;
+            var lab=$('lsPv'); if(lab) lab.textContent=num(v,2);
+            var box=$('gLsCalc');
+            if(box){
+              var smp=realSample(), y=smp?smp.y:0, ell=bce(v,y);
+              box.innerHTML='<div class="gcalc">预测 p = <b>'+num(v,2)+'</b>，真实 y = '+y+
+                '　→　这个预测有多不好 = <b>'+num(ell,4)+'</b></div>'+
+                '<div class="gcalcnote">把 p 往真实答案方向拖：这个数变小；拖到反方向：这个数变大。自己试几下。</div>';
+            }
+          } else if(k==='bpP' && isFinite(v)){
+            GD.bpP=v;
+            var lab=$('bpPv'); if(lab) lab.textContent=num(v,2);
+            var box=$('gBp1BCalc'), smp=realSample(), y=smp?smp.y:1;
+            if(box) box.innerHTML='<div class="gcalc">预测 p = <b>'+num(v,2)+'</b>，真实答案 y = '+y+
+              '　→　输出误差 δ = p − y = <b>'+num(v-y,2)+'</b></div>'+
+              '<div class="gcalcnote">把 p 拖向真实答案：这个差趋近 0；拖反方向：这个差变大。</div>';
+          } else if(k==='bpw' && isFinite(v)){
+            GD.bpw=v;
+            var lab=$('bpwv'); if(lab) lab.textContent=num(v,2);
+            var box=$('gBp1CCalc'), dOut=outDelta();
+            if(box) box.innerHTML='<div class="gcalc">分回前一层的量 = 权重 w × 输出误差 δ = '+num(v,2)+' × '+num(dOut===null?0:dOut,2)+
+              ' = <b>'+num(v*(dOut===null?0:dOut),4)+'</b></div>'+
+              '<div class="gcalcnote">把权重拖到 0：分回去的量变 0，这条线对这次错误"没责任"。再乘上开关变化率，才是这一层神经元的 δ。</div>';
+          } else if(k==='demoW' && isFinite(v)){
+            /* delta-fix：示意实验只更新自己的状态与展示，绝不写回 S.net / S.last */
+            GD.demoW=v;
+            var lab=$('demoWv'); if(lab) lab.textContent=num(v,2);
+            var box=$('gDemoCalc'), dtr=demoTransfer();
+            if(box) box.innerHTML='<div class="gcalc">传回前一层的量 = 权重 w × 示意误差 δ = '+num(v,2)+' × '+num(DEMO_D,2)+
+              ' = <b>'+num(dtr,4)+'</b></div>'+
+              '<div class="gdemo-bar"><div class="gdemo-bar-fill" style="width:'+Math.min(100,Math.abs(dtr)/1.8*100).toFixed(1)+'%"></div></div>'+
+              '<div class="gcalcnote">误差大小固定 '+num(DEMO_D,2)+'；权重越大传得越多；权重为 0 时传回去 0；权重为负方向反过来。</div>';
+          } else if(k==='bpd' || k==='bpa'){
+            var elD=$('bpd'), elA=$('bpa');
+            GD.bpd = elD ? parseFloat(elD.value) : GD.bpd;
+            GD.bpa = elA ? parseFloat(elA.value) : GD.bpa;
+            var lab1=$('bpdv'); if(lab1) lab1.textContent=num(GD.bpd,2);
+            var lab2=$('bpav'); if(lab2) lab2.textContent=num(GD.bpa,2);
+            var box=$('gBp2BCalc');
+            if(box) box.innerHTML='<div class="gcalc">δ × a = '+num(GD.bpd,2)+' × '+num(GD.bpa,2)+
+              ' = <b>'+num(GD.bpd*GD.bpa,4)+'</b></div>'+
+              '<div class="gcalcnote">把 δ 拖到 0：结果变 0；把 a 拖到 0：结果也变 0。<b>两个数缺一不可</b>。</div>';
+          } else updateDemo();
+        };
+      })(sliders[i]);
+    }
+    var lspresets = $('gBody').querySelectorAll('.gpreset[data-lsp]');
+    for(i=0;i<lspresets.length;i++){
+      lspresets[i].onclick = (function(btn){
+        return function(){
+          GD.lsP = parseFloat(btn.getAttribute('data-lsp'));
+          render();
+        };
+      })(lspresets[i]);
+    }
+    /* 第四阶段：第 8 步试算器滑块 */
+    var lrTryEl = $('gBody').querySelector('.gslider[data-key="lrTry"]');
+    if(lrTryEl) lrTryEl.oninput = function(){
+      GD.lrTry=parseFloat(this.value);
+      var lab=$('lrTryv'); if(lab) lab.textContent=num(GD.lrTry,2);
+      var box=$('gLrTryCalc');
+      if(box && S.last && S.last.sample){
+        var wB=S.last.prev.W[1][0][0], g=S.last.gW[1][0][0];
+        box.innerHTML=lrTryCalc(wB,g,GD.lrTry);
+      }
+    };
+    /* 第四阶段：开放题输入 / 提示 / 评价（按概念组，不考术语） */
+    var qins = $('gBody').querySelectorAll('.gqinput');
+    for(i=0;i<qins.length;i++){
+      qins[i].oninput=(function(el){ return function(){ GD.openAnswers[el.getAttribute('data-qi')]=el.value; }; })(qins[i]);
+    }
+    var hintbtns = $('gBody').querySelectorAll('.ghintbtn');
+    for(i=0;i<hintbtns.length;i++){
+      hintbtns[i].onclick=(function(btn){ return function(){
+        GD.openHinted[btn.getAttribute('data-qi')]=true; render();
+      }; })(hintbtns[i]);
+    }
+    var chkbtns = $('gBody').querySelectorAll('.gcheckbtn');
+    for(i=0;i<chkbtns.length;i++){
+      chkbtns[i].onclick=(function(btn){ return function(){
+        var qi=btn.getAttribute('data-qi');
+        GD.openFeedback[qi]=evalOpenAnswer(qi, GD.openAnswers[qi]||''); render();
+      }; })(chkbtns[i]);
+    }
+    /* 五期四批：第8步四段切换 + 观察表达 + 第11步揭晓结论 */
+    (function(){
+      var s8=$('gBody').querySelectorAll('.gs8stage');
+      for(var k=0;k<s8.length;k++) s8[k].onclick=(function(btn){ return function(){ GD.s8=btn.getAttribute('data-s8stage'); render(); }; })(s8[k]);
+      var g8i=$('gBody').querySelector('.g8input');
+      if(g8i) g8i.oninput=function(){ GD.g8text=this.value; };
+      var g8h=$('gBody').querySelector('.g8hint');
+      if(g8h) g8h.onclick=function(){ GD.g8hint=true; render(); };
+      var g8c=$('gBody').querySelector('.g8check');
+      if(g8c) g8c.onclick=function(){
+        var tx=GD.g8text||'', hit=/旋钮|步子|大|多|跨|过头|幅度|迈/.test(tx);
+        GD.g8fb = !tx.trim() ? '还没写呢——写一句就行。'
+          : (hit ? '<b>说到了要点。</b>旋钮越大，减掉的那一项越大，参数一步改得越多；但太大可能跨过头。'
+                 : '再想想：看公式里"学习率 × 梯度"，旋钮变大，被减掉的那部分会怎样？');
+        render();
+      };
+      var lr=$('gBody').querySelector('.lr-reveal');
+      if(lr) lr.onclick=function(){ GD.lrReveal=true; render(); };
+    })();
+    /* 五期三批：分布式"说一句"折叠组件绑定 */
+    (function(){
+      var qs=$('gBody').querySelectorAll('.greflect-q');
+      for(var k=0;k<qs.length;k++) qs[k].onclick=(function(el){
+        return function(){ var ri=parseInt(el.getAttribute('data-ri'),10); GD.reflectOpen[ri]=!GD.reflectOpen[ri]; render(); };
+      })(qs[k]);
+      var ins=$('gBody').querySelectorAll('.rf-input');
+      for(k=0;k<ins.length;k++) ins[k].oninput=(function(el){
+        return function(){ GD.reflectText[el.getAttribute('data-ri')]=el.value; };
+      })(ins[k]);
+      var hs=$('gBody').querySelectorAll('.rf-hint');
+      for(k=0;k<hs.length;k++) hs[k].onclick=(function(btn){
+        return function(){ GD.reflectHint[btn.getAttribute('data-ri')]=true; render(); };
+      })(hs[k]);
+      var cs=$('gBody').querySelectorAll('.rf-check');
+      for(k=0;k<cs.length;k++) cs[k].onclick=(function(btn){
+        return function(){ var ri=btn.getAttribute('data-ri'); GD.reflectFb[ri]=evalReflect(parseInt(ri,10), GD.reflectText[ri]||''); render(); };
+      })(cs[k]);
+      var cl=$('gBody').querySelectorAll('.rf-close');
+      for(k=0;k<cl.length;k++) cl[k].onclick=(function(btn){
+        return function(){ GD.reflectOpen[btn.getAttribute('data-ri')]=false; render(); };
+      })(cl[k]);
+    })();
+    /* 五期二批：12C 渐进式开放题——上一题/跳过/看总结 */
+    (function(){
+      var p=$('gBody').querySelector('.gopenprev');
+      if(p) p.onclick=function(){ if(GD.openIdx>0){ GD.openIdx--; render(); } };
+      var nx=$('gBody').querySelector('.gopennext');
+      if(nx) nx.onclick=function(){ GD.openIdx++; if(GD.openIdx>=OPEN_QS.length) GD.openIdx=OPEN_QS.length-1; render(); };
+      var dn=$('gBody').querySelector('.gopendone');
+      if(dn) dn.onclick=function(){ GD.openDone=true; render(); };
+    })();
+    var jumps = $('gBody').querySelectorAll('.gjump');
+    for(i=0;i<jumps.length;i++){
+      jumps[i].onclick = (function(btn){
+        return function(){ guideGo(parseInt(btn.getAttribute('data-step'),10), 'jump'); };
+      })(jumps[i]);
+    }
+    action('<button id="gAct">' + s.act + '</button>', s.actFn);
+    var prevBtn=$('gPrev'); if(prevBtn) prevBtn.disabled = (GD.step===0);
+  }
+  /* 推进授权：步骤编号只能由用户主动点击改变。
+     auth 仅接受 init(进入引导) / next(点下一步) / prev(点上一步) / jump(点重新观察)。
+     定时器、状态轮询、动画完成、render 均无法提供合法 auth，故无法推进步骤。 */
+  function guideGo(i, auth){
+    if(i<0 || i>=STEPS.length) return;
+    if(auth!=='init' && auth!=='next' && auth!=='jump' && auth!=='prev') return;
+    GD.step=i; GD.chosen=null; GD.cmp=null; GD.reminded=false; GD.stepTime=Date.now(); GD.lastStep=S.step;
+    clearHl();
+    /* 真人反馈修复：切步立即收起上一步提示，不让「下一步」后残留旧提示 */
+    clearTimeout(GD.toastTimer); GD.toastTimer=null;
+    var gt=$('gToast'); if(gt) gt.classList.remove('on');
+    if(TM.timer){ clearTimeout(TM.timer); TM.timer=null; }
+    if(S.playing) stopPlay();
+    STEPS[i].enter();
+    render();
+  }
+  function guideTick(){
+    if(!GD.on) return;
+    var s = STEPS[GD.step]; if(!s) return;
+    /* 训练步数变化时只刷新当前步骤的面板数据，不改变步骤编号 */
+    if(GD.lastStep !== undefined && GD.lastStep !== S.step) render();
+    GD.lastStep = S.step;
+    /* 步骤编号只由用户主动点击「下一步」/「重新观察」或退出改变。
+       任何定时器、动画完成、状态刷新或重新渲染都不得自动推进步骤。 */
+    var r=false; try{ r=s.check(); }catch(e){}
+    if(!GD.reminded && Date.now()-GD.stepTime>16000){
+      GD.reminded=true;
+      toast(r ? '这一步看完了，点右下角「下一步」继续。' : (s.tip || ('按提示完成这一步：' + s.act)));
+    }
+  }
+  function guideEnter(){
+    if(TM.on) teachExit();
+    GD.on=true; GD.flags={}; GD.step=0; GD.chosen=null; GD.cmp=null;
+    GD.lrRan=false; GD.lrResults=null; GD.lrTry=0.5;
+    GD.openAnswers={}; GD.openHinted={}; GD.openFeedback={}; GD.openIdx=0; GD.openDone=false;
+    GD.reflectOpen={}; GD.reflectText={}; GD.reflectHint={}; GD.reflectFb={};
+    GD.s8='A'; GD.lrReveal=false; GD.g8text=''; GD.g8fb=''; GD.g8hint=false;
+    $('guideCard').classList.add('on');
+    $('mGuide').classList.add('on');
+    $('mFree').classList.remove('on');
+    if(!GD.tick) GD.tick=setInterval(guideTick,120);
+    guideGo(0, 'init');
+  }
+  function guideExit(){
+    if(!GD.on) return;
+    GD.on=false;
+    clearInterval(GD.tick); GD.tick=null;
+    clearTimeout(GD.toastTimer);
+    if(TM.timer){ clearTimeout(TM.timer); TM.timer=null; }
+    stopPlay(); clearHl();
+    $('guideCard').classList.remove('on');
+    $('mGuide').classList.remove('on');
+    $('mFree').classList.add('on');
+    $('gToast').classList.remove('on');
+  }
+  $('mGuide').onclick = function(){ if(!GD.on) guideEnter(); };
+  $('gExit').onclick = guideExit;
+  /* 小实验完成状态只用于记录学习进度与展示反馈，不阻塞步骤推进。
+     步骤编号只由「上一步」「下一步」这类用户主动点击控制。 */
+  $('gNext').onclick = function(){
+    if(!GD.on) return;
+    if(GD.step<STEPS.length-1) guideGo(GD.step+1, 'next'); else guideExit();
+  };
+  $('gPrev').onclick = function(){
+    if(!GD.on) return;
+    if(GD.step>0) guideGo(GD.step-1, 'prev');
+    else toast('已经是第一步了。');
+  };
+  ['step','play','reset','view','lr','speed'].forEach(function(id){
+    var e=$(id); if(!e) return;
+    e.addEventListener('input', function(){ if(GD.on) render(); });
+    e.addEventListener('click', function(){ if(GD.on) setTimeout(function(){ if(GD.on) render(); },60); });
+  });
+  ['mFree','mTeach'].forEach(function(id){
+    var e=$(id); if(!e) return;
+    e.addEventListener('click', function(){ if(GD.on) guideExit(); }, true);
+  });
+
+  window.__BP.GD = GD;
+  window.__BP.GUIDE_STEPS = STEPS;
+  window.__BP.guideEnter = guideEnter;
+  window.__BP.guideExit = guideExit;
+  window.__BP.guideGo = guideGo;
+  window.__BP.guideRender = render;
+})();
+
+</script>
+</body>
+</html>

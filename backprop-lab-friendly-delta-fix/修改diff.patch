@@ -1,0 +1,114 @@
+--- backprop-lab-friendly/index.html	2026-11-30 16:48:56.106536800 +0800
++++ backprop-lab-friendly-delta-fix/index.html	2026-12-11 16:01:31.983317100 +0800
+@@ -128,6 +128,14 @@
+   .gnote b{color:var(--purple)}
+   .gtruth{margin-top:8px;padding:8px 10px;border-radius:8px;background:rgba(29,158,117,.08);border-left:3px solid var(--green);font-size:11.5px;line-height:1.7;color:var(--muted)}
+   .gtruth b{color:var(--green)}
++  /* delta-fix：第五步第三段示意实验（与真实快照视觉区分） */
++  .gzero{margin-top:9px;padding:9px 11px;border-radius:8px;background:rgba(239,159,39,.12);border-left:3px solid var(--orange);font-size:12.5px;line-height:1.85;color:var(--text)}
++  .gzero b{color:var(--orange)}
++  .gdemo{margin-top:10px;padding:10px 12px;border-radius:8px;border:1px dashed var(--orange);background:rgba(239,159,39,.05)}
++  .gdemo-title{color:var(--orange);font-size:12.5px;font-weight:600;margin-bottom:6px}
++  .gdemo-flag{display:inline-block;padding:2px 8px;border-radius:10px;background:rgba(239,159,39,.18);color:var(--orange);font-size:11px;margin-bottom:4px}
++  .gdemo-bar{height:8px;border-radius:5px;background:var(--panel2);margin-top:9px;overflow:hidden}
++  .gdemo-bar-fill{height:100%;background:var(--orange);border-radius:5px;transition:width .15s}
+   .gconcept{margin-top:9px}
+   .gconcept .ct{display:block;font-size:12.5px;color:var(--text);font-weight:500;margin-bottom:3px}
+   .gconcept .ct em{font-style:normal;color:var(--blue);font-size:11px;font-weight:400;margin-left:6px}
+@@ -1605,6 +1613,7 @@
+     tick:null, toastTimer:null,
+     stepTime:0, reminded:false, lrRan:false, lrResults:null, cmp:null, ls:'A', lsP:0.9,
+     bp1:'A', bp2:'A', bpP:0.5, bpd:-0.5, bpa:0.5, bpw:0.5,
++    demoD:0.6, demoW:1.2,
+     lrTry:0.5, openAnswers:{}, openHinted:{}, openFeedback:{}, openIdx:0, openDone:false,
+     reflectOpen:{}, reflectText:{}, reflectHint:{}, reflectFb:{}, s8:'A', lrReveal:false, g8text:'', g8fb:'', g8hint:false
+   };
+@@ -1641,6 +1650,11 @@
+     var n=(S.net && S.net.actName) ? S.net.actName : 'tanh';
+     return n==='relu' ? 'z>0 时为 1，否则为 0' : (n==='sigmoid' ? 'a × (1 − a)' : '1 − a²');
+   }
++  /* ===== delta-fix：第五步第三段独立示意实验 =====
++     数据完全独立于 S.net / S.last，纯用真实公式 w×δ 现算，仅用于看清"误差沿连接传递"。
++     示意 δ 固定为 0.60（非零），保证拖动权重一定能看到变化；绝不写回任何真实状态。 */
++  var DEMO_D = 0.60;
++  function demoTransfer(){ return GD.demoW * DEMO_D; }
+   function realSample(){
+     if(S.last && S.last.sample) return S.last.sample;
+     if(S.net && S.data && S.data.X && S.data.X.length){
+@@ -2224,25 +2238,48 @@
+           var dOut=outDelta(), d2=null, d1=null;
+           if(s&&S.net){ var L=S.net.sizes.length; d2=(s.delta[L-2]&&s.delta[L-2][0]!==undefined)?s.delta[L-2][0]:null; d1=(s.delta[1]&&s.delta[1][0]!==undefined)?s.delta[1][0]:null; }
+           var w=cl3(GD.bpw,-3,3);
+-          return bar + '<div class="gscene">输出层算出 δ 了。可前面的隐藏层神经元<b>没有"自己的答案"可以减</b>——它们该怎么知道自己错多少？</div>' +
+-            '<div class="gtruth"><b>真实那一步，各层的误差信号（来自你刚才那一步）：</b><br>' +
++          var nearZero = (dOut===null || Math.abs(dOut) < 0.02);
++          var dw=cl3(GD.demoW,-3,3), dtr=demoTransfer();
++          /* A · 先观察：真实快照 + 接近 0 的诚实提示 */
++          var html = bar + '<div class="gscene">输出层算出 δ 了。可前面的隐藏层神经元<b>没有"自己的答案"可以减</b>——它们该怎么知道自己错多少？</div>' +
++            '<div class="gtruth"><b>A · 先观察：真实那一步，各层的误差信号（来自你刚才那一步）：</b><br>' +
+             (dOut!==null ? '输出层 δ = <b>' + num(dOut,4) + '</b><br>' : '') +
+             (d2!==null ? '往回一层（隐藏层）δ = <b>' + num(d2,4) + '</b><br>' : '') +
+             (d1!==null ? '更前面一层（隐藏层）δ = <b>' + num(d1,4) + '</b><br>' : '') +
+-            '<span class="gmuted">越往回，数值越不一样——因为每一层都按自己的连线重新算了一遍。</span></div>' +
+-            '<div class="gscene">办法是：<b>沿着连线把输出的误差"分"回前一层</b>。某条连线分回多少 = 这条线的权重 × 输出层的 δ。亲手试试：</div>' +
+-            '<div class="gsliderrow"><label for="bpw">这条线的权重 w</label>' +
++            '<span class="gmuted">越往回，数值越不一样——因为每一层都按自己的连线重新算了一遍。</span></div>';
++          if(nearZero){
++            html += '<div class="gzero"><b>当前这条样本的误差接近 0，所以暂时看不到明显变化。这不代表反向传播没有发生。</b><br>' +
++              '<span class="gmuted">' + (dOut===null ? '你还没有点过「单步」，没有真实快照；上面先不显示数字。' : '上面那个接近 0 的 δ 是真的——输出猜得几乎对了，就没多少错要往回分。') +
++              ' 想亲手看清"误差怎么沿连接传"，请用下面这组独立示意数据。</span></div>';
++          }
++          /* 真实快照滑块：保留原有真实实验，δ≠0 时照常工作 */
++          html += '<div class="gscene">' + (nearZero ? '这组真实数字先留着。接着做一个' : '办法是沿着连线把输出的误差"分"回前一层：某条连线分回多少 = 这条线的权重 × 输出层的 δ。先拖这条真实连线试试，再做一组') + '<b>独立的小实验</b>：</div>' +
++            '<div class="gsliderrow"><label for="bpw">真实快照 · 权重 w</label>' +
+             '<input type="range" class="gslider" id="bpw" data-key="bpw" min="-3" max="3" step="0.01" value="' + w + '">' +
+             '<span class="gsliderv" id="bpwv">' + num(w,2) + '</span></div>' +
+-            '<div id="gBp1CCalc"><div class="gcalc">分回前一层的量 = 权重 w × 输出误差 δ = ' + num(w,2) + ' × ' + num(dOut===null?0:dOut,2) +
++            '<div id="gBp1CCalc"><div class="gcalc">真实快照：分回前一层的量 = 权重 w × 输出误差 δ = ' + num(w,2) + ' × ' + num(dOut===null?0:dOut,2) +
+             ' = <b>' + num(w*(dOut===null?0:dOut),4) + '</b></div>' +
+-            '<div class="gcalcnote">把权重拖到 0：分回去的量变 0，这条线对这次错误"没责任"。再乘上这一层开关的变化率，才是这一层神经元的 δ。</div></div>' +
+-            '<div class="greveal"><b>为什么输出层能直接 p − y，隐藏层不行？</b><br>' +
+-            '因为输出层的开关和损失配成了特例，数学上正好化简成 p − y；隐藏层没这个便宜，只能老实算：<br>' +
+-            '<b>本层 δ =（按权重分回来的误差之和）×（开关的变化率）</b>，这里开关变化率 = ' + actDerivName() + '。<br>' +
+-            '这种从右往左、逐层乘出来的办法，有个名字叫<b>链式法则</b>。' +
+-            '<span class="src">各层真实 δ 来自 S.last.sample；权重滑块是独立教学演示，用真实公式 w×δ 现算，不改你的网络。</span></div>' +
++            '<div class="gcalcnote">把权重拖到 0：分回去的量变 0，这条线对这次错误"没责任"。<span class="gmuted">（这里用的是真实 δ' + (nearZero ? '，接近 0，所以怎么拖都接近 0' : '') + '）</span></div></div>' +
++            /* B · 再体验：独立非零示意实验 */
++            '<div class="gdemo">' +
++            '<div class="gdemo-title">B · 再体验：独立示意实验（非零 δ，拖动看变化）</div>' +
++            '<div class="gdemo-flag">以下为独立教学示意数据，不是当前真实训练快照。</div>' +
++            '<div class="gscene">这组数据的误差 <b>δ = ' + num(DEMO_D,2) + '</b> 是固定给的非零值，只用来演示"误差怎么沿连接传"。拖动权重，看传回去的量怎么变：</div>' +
++            '<div class="gsliderrow"><label for="demoW">示意权重 w</label>' +
++            '<input type="range" class="gslider" id="demoW" data-key="demoW" min="-3" max="3" step="0.05" value="' + dw + '">' +
++            '<span class="gsliderv" id="demoWv">' + num(dw,2) + '</span></div>' +
++            '<div id="gDemoCalc"><div class="gcalc">传回前一层的量 = 权重 w × 示意误差 δ = ' + num(dw,2) + ' × ' + num(DEMO_D,2) +
++            ' = <b>' + num(dtr,4) + '</b></div>' +
++            '<div class="gdemo-bar"><div class="gdemo-bar-fill" style="width:' + Math.min(100,Math.abs(dtr)/1.8*100).toFixed(1) + '%"></div></div>' +
++            '<div class="gcalcnote">误差大小固定 ' + num(DEMO_D,2) + '；权重越大，传回去的量越大；权重为 0 时传回去 0；权重为负，方向反过来。</div></div>' +
++            '</div>' +
++            /* C · 再理解（大白话）+ D · 最后揭晓（术语/公式） */
++            '<div class="gmuted" style="margin-top:9px"><b>C · 先用大白话说：</b>误差经过一条连接时，会被这条连接的权重"缩放"一下——权重大就传得多，权重小就传得少，权重是 0 就传不过去。这就是为什么调权重能改变误差往回传的多少。</div>' +
++            '<div class="greveal"><b>D · 现在揭晓名字：</b>误差沿连接往回传、每条连接按自己的权重乘一遍，这种从右往左逐层算出来的办法叫<b>链式法则</b>。<br>' +
++            '输出层能直接 p − y（特例化简）；隐藏层只能老实算：<b>本层 δ =（按权重分回来的误差之和）×（开关的变化率）</b>，这里开关变化率 = ' + actDerivName() + '。<br>' +
++            '<span class="src">真实性说明：上面"真实快照"一栏来自 S.last.sample；这组示意数据独立于网络与训练状态，用真实公式 w×δ 现算，不写回任何参数、不消耗训练步数；不操作它也能点「下一步」。</span></div>' +
+             '<div class="gstagenav"><button class="gbpstage" data-bp1stage="D">▶ 我明白了，看每条线怎么领到"调整单"</button></div>';
++          return html;
+         }
+         return bar + '<div class="greveal"><b>把第 5 步记牢三句话：</b><br>' +
+           '① 误差<b>不是</b>"原样平均分给每条线"——每条线都乘了自己的权重，每个神经元都乘了开关的变化率。<br>' +
+@@ -2755,6 +2792,15 @@
+             if(box) box.innerHTML='<div class="gcalc">分回前一层的量 = 权重 w × 输出误差 δ = '+num(v,2)+' × '+num(dOut===null?0:dOut,2)+
+               ' = <b>'+num(v*(dOut===null?0:dOut),4)+'</b></div>'+
+               '<div class="gcalcnote">把权重拖到 0：分回去的量变 0，这条线对这次错误"没责任"。再乘上开关变化率，才是这一层神经元的 δ。</div>';
++          } else if(k==='demoW' && isFinite(v)){
++            /* delta-fix：示意实验只更新自己的状态与展示，绝不写回 S.net / S.last */
++            GD.demoW=v;
++            var lab=$('demoWv'); if(lab) lab.textContent=num(v,2);
++            var box=$('gDemoCalc'), dtr=demoTransfer();
++            if(box) box.innerHTML='<div class="gcalc">传回前一层的量 = 权重 w × 示意误差 δ = '+num(v,2)+' × '+num(DEMO_D,2)+
++              ' = <b>'+num(dtr,4)+'</b></div>'+
++              '<div class="gdemo-bar"><div class="gdemo-bar-fill" style="width:'+Math.min(100,Math.abs(dtr)/1.8*100).toFixed(1)+'%"></div></div>'+
++              '<div class="gcalcnote">误差大小固定 '+num(DEMO_D,2)+'；权重越大传得越多；权重为 0 时传回去 0；权重为负方向反过来。</div>';
+           } else if(k==='bpd' || k==='bpa'){
+             var elD=$('bpd'), elA=$('bpa');
+             GD.bpd = elD ? parseFloat(elD.value) : GD.bpd;

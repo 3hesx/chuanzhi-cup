@@ -1,0 +1,149 @@
+{
+  "structure": {
+    "title": "反向传播可视化实验室 · Backprop Lab",
+    "buttons": [
+      "③ 自由实验自己调参数做实验",
+      "② 教学模式五幕系统学习",
+      "① 新手引导 · 推荐从零开始一步步来",
+      "播放",
+      "单步",
+      "重置网络",
+      "梯度视图"
+    ],
+    "visibleButtons": 7,
+    "canvasCount": 3,
+    "inputs": 5,
+    "bodyTextLen": 967,
+    "hasLanding": true
+  },
+  "steps": [
+    {
+      "step": 1,
+      "title": "第 1 步 · 我们要让 AI 学会什么？",
+      "badge": "探究实验 · 第 1 / 14 步 · 提出问题",
+      "cardH": 367,
+      "winH": 960,
+      "bodyLen": 279,
+      "cardScrollH": 365
+    },
+    {
+      "step": 2,
+      "title": "第 2 步 · 先猜猜：没学过的人工智能能猜对多少？",
+      "badge": "探究实验 · 第 2 / 14 步 · 做出预测",
+      "cardH": 340,
+      "winH": 960,
+      "bodyLen": 134,
+      "cardScrollH": 338
+    },
+    {
+      "step": 3,
+      "title": "第 3 步 · AI 是怎么一步步算出答案的？",
+      "badge": "探究实验 · 第 3 / 14 步 · 亲自实验",
+      "cardH": 543,
+      "winH": 960,
+      "bodyLen": 237,
+      "cardScrollH": 541
+    },
+    {
+      "step": 4,
+      "title": "第 4 步 · AI 怎么知道自己错了？错得多严重？",
+      "badge": "探究实验 · 第 4 / 14 步 · 分析原因",
+      "cardH": 461,
+      "winH": 960,
+      "bodyLen": 187,
+      "cardScrollH": 459
+    },
+    {
+      "step": 5,
+      "title": "第 5 步 · 误差怎么找到\"该怪谁\"？",
+      "badge": "探究实验 · 第 5 / 14 步 · 分析原因 · 重点",
+      "cardH": 461,
+      "winH": 960,
+      "bodyLen": 214,
+      "cardScrollH": 459
+    },
+    {
+      "step": 6,
+      "title": "第 6 步 · 每个参数拿到一张\"调整单\"？",
+      "badge": "探究实验 · 第 6 / 14 步 · 分析原因 · 重点",
+      "cardH": 489,
+      "winH": 960,
+      "bodyLen": 184,
+      "cardScrollH": 487
+    },
+    {
+      "step": 7,
+      "title": "第 7 步 · 想一想：光知道错在哪，会自动变好吗？",
+      "badge": "探究实验 · 第 7 / 14 步 · 验证理解",
+      "cardH": 386,
+      "winH": 960,
+      "bodyLen": 207,
+      "cardScrollH": 384
+    },
+    {
+      "step": 8,
+      "title": "第 8 步 · AI 怎么动手改？（梯度下降）",
+      "badge": "探究实验 · 第 8 / 14 步 · 亲自实验",
+      "cardH": 255,
+      "winH": 960,
+      "bodyLen": 48,
+      "cardScrollH": 253
+    },
+    {
+      "step": 9,
+      "title": "第 9 步 · 改完之后，有没有变好？",
+      "badge": "探究实验 · 第 9 / 14 步 · 观察现象",
+      "cardH": 374,
+      "winH": 960,
+      "bodyLen": 277,
+      "cardScrollH": 372
+    },
+    {
+      "step": 10,
+      "title": "第 10 步 · 为什么 AI 要练很多次？",
+      "badge": "探究实验 · 第 10 / 14 步 · 观察现象",
+      "cardH": 296,
+      "winH": 960,
+      "bodyLen": 183,
+      "cardScrollH": 294
+    },
+    {
+      "step": 11,
+      "title": "第 11 步 · 探究：学习率调大调小会怎样？",
+      "badge": "探究实验 · 第 11 / 14 步 · 亲自实验 · 探究",
+      "cardH": 417,
+      "winH": 960,
+      "bodyLen": 176,
+      "cardScrollH": 415
+    },
+    {
+      "step": 12,
+      "title": "第 12 步 · 一整轮，到底发生了什么？",
+      "badge": "探究实验 · 第 12 / 14 步 · 总结复盘 · 12A",
+      "cardH": 490,
+      "winH": 960,
+      "bodyLen": 349,
+      "cardScrollH": 488
+    },
+    {
+      "step": 13,
+      "title": "第 13 步 · 换个情境，你会判断吗？",
+      "badge": "探究实验 · 第 13 / 14 步 · 总结复盘 · 12B",
+      "cardH": 399,
+      "winH": 960,
+      "bodyLen": 183,
+      "cardScrollH": 397
+    },
+    {
+      "step": 14,
+      "title": "第 14 步 · 用自己的话讲一遍（不考术语）",
+      "badge": "探究实验 · 第 14 / 14 步 · 总结复盘 · 12C",
+      "cardH": 432,
+      "winH": 960,
+      "bodyLen": 117,
+      "cardScrollH": 430
+    }
+  ],
+  "mobileOverflow5C": 0,
+  "errors": []
+}

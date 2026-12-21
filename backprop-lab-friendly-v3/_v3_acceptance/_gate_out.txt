@@ -1,0 +1,40 @@
+===== S1：第 1 步 未完成状态 =====
+  ✓ 未完成时 gNext 文案变为「还是想跳过 →」
+  ✓ gSkipHint 显示
+  ✓ 提示文案非空：<b>小实验还没做完：</b>先读一读上面的问题，心里有个数就行。
+===== S2：完成小实验后状态恢复（点一下 gAct、再选一次 gAct 需要的前置） =====
+  ✓ 完成后 gNext 恢复「下一步」
+  ✓ 完成后 gSkipHint 消失
+  ✓ 第 2 步未选猜想时按钮「还是想跳过 →」，提示「小实验还没做完：先自己猜一个答案（就在上面），再…」
+  ✓ 第 2 步选猜想+揭晓后 gNext「下一步」、提示消失
+===== S3：软门不阻塞——直接点下一步可继续且记录跳过 =====
+  ✓ 第 3 步未完成时按钮为「还是想跳过 →」
+  ✓ 点「还是想跳过」后仍前进到第 4 步（实际 step=3）
+  ✓ 跳过被记录（skipped={"2":true}）
+===== S4：第 11 步按钮状态机 =====
+  ✓ 未选猜想：gAct disabled 且文案「先选一个猜想，再跑实验」
+  ✓ 选完猜想：gAct 启用「跑三次公平对比实验」
+  ✓ 跑完三次：gAct disabled 且文案「三次实验已完成 ✓」
+===== S5：第 14 步总结汇总 =====
+  ✓ 第 14 步总结出现跳过汇总框
+  ✓ 跳过汇总里列出了第 3 步（实际 ["2"]）
+===== S6：14 步逐项「软门状态」核对 =====
+  ✓ 第 1 步：check=false nextDone=true → 文案「还是想跳过 →」（跳过态）
+  ✓ 第 2 步：check=false nextDone=true → 文案「还是想跳过 →」（跳过态）
+  ✓ 第 3 步：check=false nextDone=false → 文案「还是想跳过 →」（跳过态）
+  ✓ 第 4 步：check=false nextDone=false → 文案「还是想跳过 →」（跳过态）
+  ✓ 第 5 步：check=true nextDone=false → 文案「还是想跳过 →」（跳过态）
+  ✓ 第 6 步：check=true nextDone=false → 文案「还是想跳过 →」（跳过态）
+  ✓ 第 7 步：check=false nextDone=true → 文案「还是想跳过 →」（跳过态）
+  ✓ 第 8 步：check=false nextDone=false → 文案「还是想跳过 →」（跳过态）
+  ✓ 第 9 步：check=false nextDone=true → 文案「还是想跳过 →」（跳过态）
+  ✓ 第 10 步：check=false nextDone=true → 文案「还是想跳过 →」（跳过态）
+  ✓ 第 11 步：check=false nextDone=false → 文案「还是想跳过 →」（跳过态）
+  ✓ 第 12 步：check=false nextDone=true → 文案「还是想跳过 →」（跳过态）
+  ✓ 第 13 步：check=false nextDone=true → 文案「还是想跳过 →」（跳过态）
+  ✓ 第 14 步主按钮为「完成探究 →」
+===== S7：控制台错误 =====
+  ✓ 无控制台错误（0 条）
+
+===== 汇总 =====
+P0-3 下一步软门验收：通过 30 项，失败 0 项

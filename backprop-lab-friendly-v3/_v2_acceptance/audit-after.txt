@@ -1,0 +1,81 @@
+STEP 1 | 提出问题 | check=false | act=我明白了，开始探究
+   title: 第 1 步 · 我们要让 AI 学会什么？
+   buttons: []
+STEP 2 | 做出预测 | check=false | act=揭晓：看看真实成绩
+   title: 第 2 步 · 先猜猜：没学过的人工智能能猜对多少？
+   buttons: ["接近 100%","大约一半（50% 左右）","接近 0%"]
+STEP 3 | 亲自实验 | check=false | act=单步：让 AI 真的答一道题
+   title: 第 3 步 · AI 是怎么一步步算出答案的？
+   buttons: ["▶ 我来亲手试一次"]
+STEP 4 | 分析原因 | check=false | act=用真实数字验证
+   title: 第 4 步 · AI 怎么知道自己错了？错得多严重？
+   buttons: ["▶ 我来亲手调一调预测"]
+STEP 5 | 分析原因 · 重点 | check=true | act=看完整段后点「下一步」继续
+   title: 第 5 步 · 误差怎么找到"该怪谁"？
+   buttons: ["▶ 亲手量一量：输出到底错多少"]
+STEP 6 | 分析原因 · 重点 | check=true | act=看完整段后点「下一步」继续
+   title: 第 6 步 · 每个参数拿到一张"调整单"？
+   buttons: ["▶ 亲手拼出这张调整单"]
+STEP 7 | 验证理解 | check=false | act=明白了，看 AI 怎么动手改
+   title: 第 7 步 · 想一想：光知道错在哪，会自动变好吗？
+   buttons: ["会，知道错了自然就准了","不会，必须真的动手改参数"]
+STEP 8 | 亲自实验 | check=false | act=单步：亲眼看见参数被改
+   title: 第 8 步 · AI 怎么动手改？（梯度下降）
+   buttons: []
+STEP 9 | 观察现象 | check=false | act=再做一步，看前后对比
+   title: 第 9 步 · 改完之后，有没有变好？
+   buttons: []
+STEP 10 | 观察现象 | check=false | act=连学几秒，看曲线变化
+   title: 第 10 步 · 为什么 AI 要练很多次？
+   buttons: []
+STEP 11 | 亲自实验 · 探究 | check=false | act=跑三次公平对比实验
+   title: 第 11 步 · 探究：学习率调大调小会怎样？
+   buttons: ["学得又快又稳","可能越过最优点、来回震荡甚至发散","完全没有影响"]
+STEP 12 | 总结复盘 · 12A | check=false | act=下一步：换个新情境
+   title: 第 12 步 · 一整轮，到底发生了什么？
+   buttons: ["AI 知道自己错了，下次就自动答对","预测 → 和答案比 → 算损失 → 反向传播算每个参数该怎么调 → 梯度下降真的去改 → 重复多次，越来越准","AI 把做错的题删掉，只记住做对的"]
+STEP 13 | 总结复盘 · 12B | check=false | act=下一步：用自己的话讲一遍
+   title: 第 13 步 · 换个情境，你会判断吗？
+   buttons: ["参数一步都没动，损失基本不变——因为 0 × 梯度 = 0","参数每次都动很多，很快学会","损失一定一路下降，只是慢一点"]
+STEP 14 | 总结复盘 · 12C | check=false | act=完成探究，进入自由实验
+   title: 第 14 步 · 用自己的话讲一遍（不考术语）
+   buttons: ["我需要一点提示","看看我抓住了什么","← 上一题","跳过这题 →","写好了，看总结"]
+
+=== 第11步真实实验数值 ===
+[
+ {
+  "lr": 0.08,
+  "loss0": 0.9261089972933101,
+  "loss1": 0.6695940122776737,
+  "acc1": 0.65,
+  "flips": 0,
+  "diverged": false
+ },
+ {
+  "lr": 0.5,
+  "loss0": 0.9261089972933101,
+  "loss1": 0.38160426240491047,
+  "acc1": 0.935,
+  "flips": 0,
+  "diverged": false
+ },
+ {
+  "lr": 8,
+  "loss0": 0.9261089972933101,
+  "loss1": 6.323501174776312,
+  "acc1": 0.535,
+  "flips": 25,
+  "diverged": true
+ }
+]
+
+=== 硬编码数值文案扫描 ===
+[]
+
+=== 中英混杂扫描 ===
+{"hasDependsOn":false}
+
+=== console errors ===
+(none)
+
+WROTE _audit_walkthrough_data.json
