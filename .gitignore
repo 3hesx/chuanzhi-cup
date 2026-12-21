@@ -51,3 +51,22 @@ output/
 
 # 根目录下的打包副本（55MB，内容与仓库重复，仓库里已有原始文件）
 /*.zip
+
+# ---- V4 提交整理（2026-12-21）----
+# 交付包内的演示视频（40MB，与 deliver-视频后期 重复，按赛事要求另行上传平台）
+deliver-参赛交付包-v4/演示视频/
+# 浏览器自动化测试残留的 profile（Edge 缓存，非作品文件）
+**/.pup-profile/
+**/pup_profile*/
+# 本地构建 / 取证 / PDF 渲染中间目录（可再生产物）
+/_v4_build/
+# 合并前备份目录（本机安全备份，不入库）
+/合并前备份-*/
+# V4 开发过程中本轮新建的一次性调试脚本（非正式测试脚本，保留在本地待确认清理）
+backprop-lab-friendly-v4/_v4_edit_step*.js
+backprop-lab-friendly-v4/_v4_shot*.js
+backprop-lab-friendly-v4/_v4_strip_*.js
+backprop-lab-friendly-v4/_v4_syntax_check.js
+backprop-lab-friendly-v4/_v4_mobile_shot.js
+# 交付包内明确保留的测试日志（不被 *.log 规则忽略）
+!deliver-参赛交付包-v4/测试结果/*.log
