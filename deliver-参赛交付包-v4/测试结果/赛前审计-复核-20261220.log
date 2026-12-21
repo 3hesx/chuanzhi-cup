@@ -1,0 +1,23 @@
+===== 1：首次进入引导，走到第 5 步，退出（模拟真实用户） =====
+  [PASS] localStorage 保存 step=4
+===== 2：reload 后落地层与「继续上次」 =====
+  [PASS] reload 后「继续上次」条出现（上次学到第 5 步 / 共 14 步（已作答 0 题开放题）——继续上次 从头开始）
+  [PASS] reload 后「清除学习进度」区 display 非 none
+  [FAIL] 清除按钮有实际尺寸可见（{"w":0,"h":0,"vis":false}）
+   landingOff=true display=none
+===== 3：点「继续上次」 =====
+  [PASS] 继续上次 → 回到引导
+  [PASS] 回到保存的步骤 4（当前 4，第 5 步 · 误差怎么找到"该怪谁"？）
+===== 4：清除学习进度 =====
+  [PASS] 清除前 localStorage 有存档（490 字符）
+  [PASS] 清除按钮可见：{"vis":true,"txt":"清除学习进度"}
+  [PASS] 清除后 localStorage 已删除（null）
+  [PASS] 清除后「继续上次」条消失
+  [PASS] 清除后清除按钮区隐藏
+===== 5：文案复查（含 [object Object]） =====
+  [PASS] [object Object] 不在页面文本中
+  [PASS] 页面文本无 undefined
+  [PASS] 页面文本无 NaN
+  [PASS] 全程控制台错误 0（0）
+===== 汇总 =====
+复审 PASS 14 / FAIL 1
